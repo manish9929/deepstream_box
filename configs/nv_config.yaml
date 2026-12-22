@@ -1,0 +1,52 @@
+# NVIDIA DeepStream 6.3 element configuration (Jetson Xavier).
+# Referenced by configs/bin_config.yaml (`nv-config`).
+# Note: Updated from DS 6.2 sample to DS 6.3 (removed deprecated Gst-nvtracker
+# properties enable-batch-process and enable-past-frame; updated paths to deepstream-6.3).
+
+streammux:
+  gpu-id: 0
+  batch-size: 1
+  batched-push-timeout: 40000
+  width: 1280
+  height: 720
+  enable-padding: 0
+  # auto | 0 | 1 (auto sets 1 for v4l2/basler/rtsp:// and 0 for file://)
+  live-source: auto
+
+tracker:
+  # Keep enable: false for Phase 1 PGIE-only FPS baseline; set true for multi-frame tracking or SGIEs.
+  enable: false
+  gpu-id: 0
+  tracker-width: 640
+  tracker-height: 384
+  ll-lib-file: /opt/nvidia/deepstream/deepstream-6.3/lib/libnvds_nvmultiobjecttracker.so
+  # Supported DS 6.3 tracker YAML configs:
+  #   /opt/nvidia/deepstream/deepstream-6.3/samples/configs/deepstream-app/config_tracker_IOU.yml
+  #   /opt/nvidia/deepstream/deepstream-6.3/samples/configs/deepstream-app/config_tracker_NvSORT.yml
+  #   /opt/nvidia/deepstream/deepstream-6.3/samples/configs/deepstream-app/config_tracker_NvDCF_perf.yml
+  #   /opt/nvidia/deepstream/deepstream-6.3/samples/configs/deepstream-app/config_tracker_NvDCF_accuracy.yml
+  #   /opt/nvidia/deepstream/deepstream-6.3/samples/configs/deepstream-app/config_tracker_NvDeepSORT.yml
+  ll-config-file: /opt/nvidia/deepstream/deepstream-6.3/samples/configs/deepstream-app/config_tracker_NvSORT.yml
+
+tiler:
+  # Disabled in Phase 1 headless benchmark; enable when tiling multiple streams or rendering OSD.
+  enable: false
+  gpu-id: 0
+  rows: 1
+  columns: 1
+  width: 1280
+  height: 720
+  nvbuf-memory-type: 0
+
+osd:
+  # Disabled in Phase 1 headless benchmark; enable when drawing boxes/labels before display/RTSP sink.
+  enable: false
+  gpu-id: 0
+  # 0 = CPU (needs RGBA), 1 = GPU (supports NV12/RGBA on Jetson)
+  process-mode: 1
+  display-text: 1
+
+sink0:
+  enable: 1
+  # 0 = max-throughput benchmark (recommended), 1 = real-time clock sync
+  sync: 0

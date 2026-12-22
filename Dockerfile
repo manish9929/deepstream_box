@@ -1,0 +1,35 @@
+# Verified Jetson DeepStream 6.3 container tag from NVIDIA NGC / DS 6.3 docs
+ARG BASE_IMAGE=nvcr.io/nvidia/deepstream-l4t:6.3-samples
+FROM ${BASE_IMAGE}
+
+ENV DEBIAN_FRONTEND=noninteractive
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    build-essential \
+    cmake \
+    pkg-config \
+    libgstreamer1.0-dev \
+    libgstreamer-plugins-base1.0-dev \
+    libglib2.0-dev \
+    libyaml-cpp-dev \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /workspace
+
+COPY CMakeLists.txt /workspace/CMakeLists.txt
+COPY src /workspace/src
+COPY configs /workspace/configs
+COPY scripts /workspace/scripts
+
+RUN chmod +x /workspace/scripts/run_phase1_benchmark.sh && \
+    cmake -S /workspace -B /workspace/build \
+      -DCMAKE_BUILD_TYPE=Release \
+      -DDEEPSTREAM_DIR=/opt/nvidia/deepstream/deepstream-6.3 && \
+    cmake --build /workspace/build -j"$(nproc)"
+
+RUN mkdir -p /workspace/models /workspace/results
+
+ENV LD_LIBRARY_PATH=/opt/nvidia/deepstream/deepstream-6.3/lib:/workspace/build
+ENV PATH=/workspace/build:${PATH}
+
+ENTRYPOINT ["/workspace/scripts/run_phase1_benchmark.sh"]

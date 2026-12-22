@@ -1,0 +1,24 @@
+# DeepStream 6.3 Secondary Classifier Template (YAML format, TensorRT 8.5 FP16)
+# Adjust net-scale-factor, offsets, model-color-format, and input-object-min-* for your model.
+
+property:
+  gpu-id: 0
+  net-scale-factor: 0.0039215697906911373
+  model-color-format: 0
+  onnx-file: /workspace/models/secondary_classifier.onnx
+  model-engine-file: /workspace/models/secondary_classifier.onnx_b16_gpu0_fp16.engine
+  labelfile-path: /workspace/configs/labels_secondary_example.txt
+  batch-size: 16
+  # 0=FP32, 1=INT8, 2=FP16
+  network-mode: 2
+  # 2 = Secondary (runs on cropped objects from operate-on-gie-id)
+  process-mode: 2
+  # 1 = Classifier (change to 0 for a secondary detector)
+  network-type: 1
+  gie-unique-id: 2
+  operate-on-gie-id: 1
+  operate-on-class-ids: "0"
+  classifier-async-mode: 0
+  classifier-threshold: 0.51
+  input-object-min-width: 32
+  input-object-min-height: 32

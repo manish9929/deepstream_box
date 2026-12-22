@@ -1,0 +1,10 @@
+build/
+models/*.engine
+models/*.onnx
+models/*.pt
+results/
+*.tar
+*.tar.gz
+__pycache__/
+*.pyc
+.DS_Store
