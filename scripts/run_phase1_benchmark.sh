@@ -41,8 +41,8 @@ fi
 
 if [[ -n "${ONNX_PATH}" && ! -f "${ONNX_PATH}" ]]; then
   echo "[ERROR] Model ONNX not found at: ${ONNX_PATH}" >&2
-  echo "Export yolov8n.onnx on a host or Jetson with:" >&2
-  echo "  python3 scripts/export_yolov8_onnx.py --weights yolov8n.pt --out-dir models" >&2
+  echo "Export yolov8n.onnx on a host or Jetson and place it in .vision/models/:" >&2
+  echo "  python3 scripts/export_yolov8_onnx.py --weights yolov8n.pt --out-dir .vision/models" >&2
   exit 1
 fi
 

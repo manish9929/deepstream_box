@@ -5,7 +5,7 @@ services:
       dockerfile: Dockerfile
       args:
         BASE_IMAGE: nvcr.io/nvidia/deepstream-l4t:6.3-samples
-    image: deepstream_box:ds6.3-xavier
+    image: ghcr.io/manish9929/deepstream_box:ds6.3-xavier
     container_name: deepstream_box_phase1
     runtime: nvidia
     network_mode: host
@@ -28,6 +28,7 @@ services:
     # group_add:
     #   - video
     volumes:
-      - ./models:/workspace/models
+      - ./.vision/models:/workspace/models
       - ./configs:/workspace/configs
-      - ./results:/workspace/results
+      - ./.vision/results:/workspace/results
+      - ./.vision/images:/workspace/images

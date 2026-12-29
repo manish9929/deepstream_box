@@ -71,29 +71,38 @@ Defaults: sample `sample_1080p_h264.mp4`, YOLOv8n FP16, tracker/tiler/OSD off, 3
    sudo jetson_clocks
    ```
 
-2. **Export `yolov8n.onnx`** (static `[1, 3, 640, 640]`, opset 12). Run this on a host or on the Jetson, then copy the file into `models/`:
+2. **Export `yolov8n.onnx`** (static `[1, 3, 640, 640]`, opset 12). Run this on a host or on the Jetson, then copy the file into `.vision/models/`:
 
    ```bash
    pip install ultralytics onnx onnxsim
-   python3 scripts/export_yolov8_onnx.py --weights yolov8n.pt --imgsz 640 --opset 12 --out-dir models
+   python3 scripts/export_yolov8_onnx.py --weights yolov8n.pt --imgsz 640 --opset 12 --out-dir .vision/models
    ```
 
-   Place the result at `models/yolov8n.onnx`. The container entrypoint exits if that file is missing.
+   Place the result at `.vision/models/yolov8n.onnx`. The container entrypoint exits if that file is missing.
 
-3. **Edit configs** (optional):
+3. **Bootstrap folders and pull the image via `docker_pull.sh`** (no `git clone` required if you download `docker_pull.sh` alone):
+
+   ```bash
+   docker login ghcr.io -u manish9929
+   chmod +x docker_pull.sh && ./docker_pull.sh
+   ```
+
+   This pulls `ghcr.io/manish9929/deepstream_box:ds6.3-xavier`, extracts default `configs/` and `docker-compose.yml` (without overwriting existing files), and creates `.vision/models`, `.vision/images`, and `.vision/results`.
+
+4. **Edit configs** (optional):
 
    - **File / RTSP**: keep `source0.type: uri`. For a camera, set `uri: rtsp://user:pass@192.168.1.50:554/stream1`.
    - **USB webcam**: set `source0.type: v4l2`, `v4l2-device: /dev/video0`, `v4l2-format: MJPG`, and uncomment the `devices` / `group_add` block in `docker-compose.yml`.
    - **Tracker**: set `tracker.enable: true` in `configs/nv_config.yaml`.
    - **Secondary model**: set `enable: true` on a `secondary-gie` entry after recording the PGIE-only baseline. Enable `tracker` as well when the SGIE needs stable object IDs across frames.
 
-4. **Build and run**:
+5. **Run**:
 
    ```bash
-   docker compose up --build
+   docker compose up --no-build
    ```
 
-   The first run builds `/workspace/models/yolov8n.onnx_b1_gpu0_fp16.engine` with TensorRT 8.5. The engine is persisted in `./models/`. The JSON summary is written to `results/phase1_benchmark.json`.
+   The first run builds `/workspace/models/yolov8n.onnx_b1_gpu0_fp16.engine` with TensorRT 8.5. The engine is persisted in `./.vision/models/`. The JSON summary is written to `.vision/results/phase1_benchmark.json`.
 
 Stop with Ctrl+C. `SIGINT` / `SIGTERM` request a clean pipeline stop and still print the summary.
 
@@ -169,15 +178,17 @@ src/yolo_parser/nvdsinfer_custom_impl_yolov8.cpp
                                              NvDsInferParseYoloV8 custom bbox parser
 CMakeLists.txt                               Builds deepstream_box and the YOLO parser .so
 Dockerfile, docker-compose.yml               Jetson DeepStream 6.3 image and NVIDIA runtime
+docker_pull.sh                               Pulls image, extracts configs/compose, creates .vision/
 scripts/export_yolov8_onnx.py                Static ONNX export helper
 scripts/run_phase1_benchmark.sh              Container entrypoint
-models/                                      ONNX / TensorRT engines (gitignored)
-results/                                     Benchmark JSON (gitignored)
+.vision/models/                              ONNX / TensorRT engines (gitignored)
+.vision/images/                              Saved images directory (gitignored)
+.vision/results/                             Benchmark JSON (gitignored)
 ```
 
 ## Notes
 
-- `models/*.onnx`, `models/*.engine`, `models/*.pt`, and `results/` are gitignored. Export the ONNX before the first Compose run.
+- `.vision/models/*`, `.vision/images/*`, and `.vision/results/*` (except `.gitkeep`) are gitignored. Export the ONNX before the first Compose run.
 - Compose uses `network_mode: host` so RTSP cameras on the LAN are reachable from the container.
 - `primary-gie.batch-size` also sets `nvstreammux` batch size after the nv-config load.
 - The YOLO parser accepts Ultralytics channels-first `[4+nc, anchors]`, transposed `[anchors, 4+nc]`, and compact `[anchors, 6]` outputs.

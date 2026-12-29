@@ -3,6 +3,7 @@ models/*.engine
 models/*.onnx
 models/*.pt
 results/
+.vision/
 .git/
 __pycache__/
 *.pyc
