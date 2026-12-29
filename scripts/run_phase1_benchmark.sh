@@ -31,7 +31,8 @@ GIE_CONFIG_FROM_BIN=$(awk '
     print;
     exit;
   }' "${BIN_CONFIG}")
-GIE_CONFIG="${GIE_CONFIG:-${GIE_CONFIG_FROM_BIN:-/workspace/configs/config_infer_primary_yolov8n.yaml}}"
+GIE_CONFIG_ENV="${GIE_CONFIG:-}"
+GIE_CONFIG_FOR_CHECK="${GIE_CONFIG_ENV:-${GIE_CONFIG_FROM_BIN:-/workspace/configs/config_infer_primary_yolov8n.yaml}}"
 
 ONNX_PATH=$(awk '
   /^primary-gie:/ { in_pgie=1; next }
@@ -43,14 +44,14 @@ ONNX_PATH=$(awk '
     exit;
   }' "${BIN_CONFIG}")
 
-if [[ -z "${ONNX_PATH}" && -f "${GIE_CONFIG}" ]]; then
+if [[ -z "${ONNX_PATH}" && -f "${GIE_CONFIG_FOR_CHECK}" ]]; then
   ONNX_PATH=$(awk '
     /^[[:space:]]*onnx-file:/ {
       sub(/^[[:space:]]*onnx-file:[[:space:]]*/, "");
       gsub(/["'\''[:space:]]/, "");
       print;
       exit;
-    }' "${GIE_CONFIG}")
+    }' "${GIE_CONFIG_FOR_CHECK}")
 fi
 
 if [[ -n "${ONNX_PATH}" && ! -f "${ONNX_PATH}" ]]; then
@@ -65,8 +66,8 @@ ARGS=(--bin-config "${BIN_CONFIG}")
 if [[ -n "${SOURCE_URI:-}" ]]; then
   ARGS+=(--uri "${SOURCE_URI}")
 fi
-if [[ -n "${GIE_CONFIG_OVERRIDE:-}" ]]; then
-  ARGS+=(--config "${GIE_CONFIG_OVERRIDE}")
+if [[ -n "${GIE_CONFIG_ENV}" ]]; then
+  ARGS+=(--config "${GIE_CONFIG_ENV}")
 fi
 if [[ -n "${WARMUP_FRAMES:-}" ]]; then
   ARGS+=(--warmup "${WARMUP_FRAMES}")

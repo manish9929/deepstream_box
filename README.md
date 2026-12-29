@@ -59,6 +59,7 @@ When a `primary-gie` or enabled `secondary-gie` override is set, the loader writ
 | `tiler` | Optional `nvmultistreamtiler`. Default off for the headless benchmark. |
 | `osd` | Optional `nvdsosd`. Default off. `process-mode: 1` uses the GPU path. |
 | `sink0` | `sync: 0` for max-throughput measurement, `sync: 1` for real-time clock sync. |
+| `mqtt` | Optional `tee -> leaky queue -> nvmsgconv -> nvmsgbroker` publishing to `mosquitto` (`127.0.0.1;1883`, topic `deepstream/detections`, `frame-interval: 30`). |
 
 Defaults: sample `sample_1080p_h264.mp4`, YOLOv8n FP16, tracker/tiler/OSD off, 30 warmup frames, 1000 measured frames, JSON at `results/phase1_benchmark.json`.
 
@@ -165,7 +166,9 @@ For file sources, `loop-eos: true` seeks back to the start on EOS so `max-frames
 
 ```
 configs/bin_config.yaml                      Master YAML (application, source, PGIE, SGIE)
-configs/nv_config.yaml                       streammux, tracker, tiler, osd, sink0
+configs/nv_config.yaml                       streammux, tracker, tiler, osd, sink0, mqtt
+configs/mosquitto.conf                       Eclipse Mosquitto broker config (port 1883)
+configs/msgconv_config.yaml                  nvmsgconv sensor/place/analytics metadata YAML
 configs/config_infer_primary_yolov8n.yaml    nvinfer YAML for YOLOv8n FP16
 configs/config_infer_secondary_example.yaml  Template nvinfer YAML for a secondary model
 configs/labels_coco.txt                      COCO labels for the primary detector

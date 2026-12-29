@@ -1,0 +1,24 @@
+# DeepStream 6.3 nvmsgconv YAML configuration (based on dstest4_msgconv_config.yml)
+
+sensor0:
+  enable: 1
+  type: Camera
+  id: CAMERA_0
+  location: 0.0;0.0;0.0
+  description: "Jetson Xavier DeepStream Box"
+  coordinate: 0.0;0.0;0.0
+
+place0:
+  enable: 1
+  id: 1
+  type: site
+  name: deepstream_box
+  location: 0.0;0.0;0.0
+  coordinate: 0.0;0.0;0.0
+
+analytics0:
+  enable: 1
+  id: yolov8n
+  description: "YOLOv8n FP16 Object Detection"
+  source: deepstream_box
+  version: "1.0"

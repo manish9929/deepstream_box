@@ -1,4 +1,12 @@
 services:
+  mosquitto:
+    image: eclipse-mosquitto:2
+    container_name: mosquitto
+    restart: unless-stopped
+    network_mode: host
+    volumes:
+      - ./configs/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+
   deepstream-box:
     build:
       context: .
@@ -8,6 +16,8 @@ services:
     image: ghcr.io/manish9929/deepstream_box:ds6.3-xavier
     container_name: deepstream-box
     restart: unless-stopped
+    depends_on:
+      - mosquitto
     runtime: nvidia
     network_mode: host
     ipc: host

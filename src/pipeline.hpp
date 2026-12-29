@@ -49,6 +49,20 @@ struct OsdConfig {
   bool display_text = true;
 };
 
+struct MqttConfig {
+  bool enable = false;
+  std::string conn_str = "127.0.0.1;1883";
+  std::string topic = "deepstream/detections";
+  std::string proto_lib =
+      "/opt/nvidia/deepstream/deepstream-6.3/lib/libnvds_mqtt_proto.so";
+  std::string msgconv_config = "/workspace/configs/msgconv_config.yaml";
+  std::string broker_config;
+  int payload_type = 1;
+  bool msg2p_newapi = true;
+  int frame_interval = 30;
+  bool sync = false;
+};
+
 struct SecondaryGieConfig {
   std::string name;
   bool enable = false;
@@ -73,6 +87,7 @@ struct PipelineConfig {
   TrackerConfig tracker;
   TilerConfig tiler;
   OsdConfig osd;
+  MqttConfig mqtt;
   std::vector<SecondaryGieConfig> secondary_gies;
 
   int mux_gpu_id = 0;
@@ -148,8 +163,15 @@ class DeepStreamPipeline {
   GstElement* tiler_elem_ = nullptr;
   GstElement* osd_conv_ = nullptr;
   GstElement* osd_elem_ = nullptr;
+  GstElement* tee_elem_ = nullptr;
+  GstElement* main_queue_ = nullptr;
+  GstElement* mqtt_queue_ = nullptr;
+  GstElement* msgconv_elem_ = nullptr;
+  GstElement* msgbroker_elem_ = nullptr;
   GstElement* sink_ = nullptr;
   GstPad* mux_sink_pad_ = nullptr;
+  GstPad* tee_main_pad_ = nullptr;
+  GstPad* tee_mqtt_pad_ = nullptr;
 
   guint bus_watch_id_ = 0;
   guint timeout_id_ = 0;

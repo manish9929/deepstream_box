@@ -50,3 +50,20 @@ sink0:
   enable: 1
   # 0 = max-throughput benchmark (recommended), 1 = real-time clock sync
   sync: 0
+
+mqtt:
+  # Publishes detection JSON to Mosquitto via nvmsgconv + nvmsgbroker.
+  # Set enable: false for pure raw FPS baseline with zero broker overhead.
+  enable: true
+  conn-str: "127.0.0.1;1883"
+  topic: "deepstream/detections"
+  proto-lib: /opt/nvidia/deepstream/deepstream-6.3/lib/libnvds_mqtt_proto.so
+  msgconv-config: /workspace/configs/msgconv_config.yaml
+  # 0 = PAYLOAD_DEEPSTREAM (full schema), 1 = PAYLOAD_DEEPSTREAM_MINIMAL (compact JSON)
+  payload-type: 1
+  msg2p-newapi: true
+  # Publish every N frames (1 = every frame, 30 = ~1 msg/sec at 30 FPS)
+  frame-interval: 30
+  sync: false
+  # Optional auth config path (leave blank when mosquitto.conf has allow_anonymous true)
+  broker-config: ""

@@ -279,14 +279,102 @@ bool DeepStreamPipeline::init() {
     chain.push_back(osd_elem_);
   }
 
-  chain.push_back(sink_);
+  if (config_.mqtt.enable) {
+    tee_elem_ = gst_element_factory_make("tee", "output-tee");
+    main_queue_ = gst_element_factory_make("queue", "main-sink-queue");
+    mqtt_queue_ = gst_element_factory_make("queue", "mqtt-queue");
+    msgconv_elem_ = gst_element_factory_make("nvmsgconv", "msg-converter");
+    msgbroker_elem_ = gst_element_factory_make("nvmsgbroker", "msg-broker");
 
-  for (std::size_t i = 0; i + 1 < chain.size(); ++i) {
-    if (!gst_element_link(chain[i], chain[i + 1])) {
-      std::cerr << "[Pipeline] Failed to link element "
-                << GST_ELEMENT_NAME(chain[i]) << " -> "
-                << GST_ELEMENT_NAME(chain[i + 1]) << ".\n";
+    if (!tee_elem_ || !main_queue_ || !mqtt_queue_ || !msgconv_elem_ ||
+        !msgbroker_elem_) {
+      std::cerr << "[Pipeline] Failed to create tee / nvmsgconv / nvmsgbroker "
+                   "elements.\n";
       return false;
+    }
+
+    g_object_set(G_OBJECT(mqtt_queue_),
+                 "leaky", 2,  // downstream leaky so MQTT never stalls inference
+                 "max-size-buffers", 8,
+                 nullptr);
+
+    g_object_set(G_OBJECT(msgconv_elem_),
+                 "config", config_.mqtt.msgconv_config.c_str(),
+                 "payload-type", config_.mqtt.payload_type,
+                 "msg2p-newapi", config_.mqtt.msg2p_newapi ? TRUE : FALSE,
+                 "frame-interval",
+                 static_cast<guint>(config_.mqtt.frame_interval > 0
+                                        ? config_.mqtt.frame_interval
+                                        : 1),
+                 nullptr);
+
+    g_object_set(G_OBJECT(msgbroker_elem_),
+                 "proto-lib", config_.mqtt.proto_lib.c_str(),
+                 "conn-str", config_.mqtt.conn_str.c_str(),
+                 "topic", config_.mqtt.topic.c_str(),
+                 "sync", config_.mqtt.sync ? TRUE : FALSE,
+                 "async", FALSE,
+                 nullptr);
+    if (!config_.mqtt.broker_config.empty()) {
+      g_object_set(G_OBJECT(msgbroker_elem_), "config",
+                   config_.mqtt.broker_config.c_str(), nullptr);
+    }
+
+    gst_bin_add_many(GST_BIN(pipeline_), tee_elem_, main_queue_, mqtt_queue_,
+                     msgconv_elem_, msgbroker_elem_, nullptr);
+    chain.push_back(tee_elem_);
+
+    for (std::size_t i = 0; i + 1 < chain.size(); ++i) {
+      if (!gst_element_link(chain[i], chain[i + 1])) {
+        std::cerr << "[Pipeline] Failed to link element "
+                  << GST_ELEMENT_NAME(chain[i]) << " -> "
+                  << GST_ELEMENT_NAME(chain[i + 1]) << ".\n";
+        return false;
+      }
+    }
+
+    tee_main_pad_ = gst_element_get_request_pad(tee_elem_, "src_%u");
+    tee_mqtt_pad_ = gst_element_get_request_pad(tee_elem_, "src_%u");
+    GstPad* main_q_sink = gst_element_get_static_pad(main_queue_, "sink");
+    GstPad* mqtt_q_sink = gst_element_get_static_pad(mqtt_queue_, "sink");
+
+    if (!tee_main_pad_ || !tee_mqtt_pad_ || !main_q_sink || !mqtt_q_sink) {
+      if (main_q_sink) gst_object_unref(main_q_sink);
+      if (mqtt_q_sink) gst_object_unref(mqtt_q_sink);
+      std::cerr << "[Pipeline] Failed to acquire tee or queue pads.\n";
+      return false;
+    }
+
+    const GstPadLinkReturn link_main = gst_pad_link(tee_main_pad_, main_q_sink);
+    const GstPadLinkReturn link_mqtt = gst_pad_link(tee_mqtt_pad_, mqtt_q_sink);
+    gst_object_unref(main_q_sink);
+    gst_object_unref(mqtt_q_sink);
+
+    if (link_main != GST_PAD_LINK_OK || link_mqtt != GST_PAD_LINK_OK) {
+      std::cerr << "[Pipeline] Failed to link tee branches.\n";
+      return false;
+    }
+
+    if (!gst_element_link(main_queue_, sink_)) {
+      std::cerr << "[Pipeline] Failed to link main_queue -> fakesink.\n";
+      return false;
+    }
+    if (!gst_element_link_many(mqtt_queue_, msgconv_elem_, msgbroker_elem_,
+                               nullptr)) {
+      std::cerr << "[Pipeline] Failed to link mqtt_queue -> nvmsgconv -> "
+                   "nvmsgbroker.\n";
+      return false;
+    }
+  } else {
+    chain.push_back(sink_);
+
+    for (std::size_t i = 0; i + 1 < chain.size(); ++i) {
+      if (!gst_element_link(chain[i], chain[i + 1])) {
+        std::cerr << "[Pipeline] Failed to link element "
+                  << GST_ELEMENT_NAME(chain[i]) << " -> "
+                  << GST_ELEMENT_NAME(chain[i + 1]) << ".\n";
+        return false;
+      }
     }
   }
 
@@ -337,6 +425,11 @@ bool DeepStreamPipeline::run() {
             << "  Tiler/OSD:  "
             << (config_.tiler.enable ? "tiler=on" : "tiler=off") << ", "
             << (config_.osd.enable ? "osd=on" : "osd=off") << "\n"
+            << "  MQTT:       "
+            << (config_.mqtt.enable
+                    ? (config_.mqtt.conn_str + " topic=" + config_.mqtt.topic)
+                    : "disabled")
+            << "\n"
             << "  Mux size:   " << config_.mux_width << "x" << config_.mux_height
             << " (live=" << (config_.live_source ? "true" : "false")
             << ", sync=" << (config_.sync_sink ? "true" : "false") << ")\n";
@@ -381,6 +474,16 @@ void DeepStreamPipeline::cleanup() {
     gst_element_release_request_pad(streammux_, mux_sink_pad_);
     gst_object_unref(mux_sink_pad_);
     mux_sink_pad_ = nullptr;
+  }
+  if (tee_main_pad_ != nullptr && tee_elem_ != nullptr) {
+    gst_element_release_request_pad(tee_elem_, tee_main_pad_);
+    gst_object_unref(tee_main_pad_);
+    tee_main_pad_ = nullptr;
+  }
+  if (tee_mqtt_pad_ != nullptr && tee_elem_ != nullptr) {
+    gst_element_release_request_pad(tee_elem_, tee_mqtt_pad_);
+    gst_object_unref(tee_mqtt_pad_);
+    tee_mqtt_pad_ = nullptr;
   }
   if (pipeline_ != nullptr) {
     gst_object_unref(GST_OBJECT(pipeline_));

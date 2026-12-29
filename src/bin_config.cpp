@@ -149,6 +149,19 @@ void parse_nv_sections(const YAML::Node& node,
   } else if (const auto sink1 = node["sink1"]) {
     get_bool_opt(sink1, "sync", config.sync_sink);
   }
+
+  if (const auto mqtt = node["mqtt"]) {
+    get_bool_opt(mqtt, "enable", config.mqtt.enable);
+    get_string_opt(mqtt, "conn-str", config.mqtt.conn_str);
+    get_string_opt(mqtt, "topic", config.mqtt.topic);
+    get_string_opt(mqtt, "proto-lib", config.mqtt.proto_lib);
+    get_string_opt(mqtt, "msgconv-config", config.mqtt.msgconv_config);
+    get_string_opt(mqtt, "broker-config", config.mqtt.broker_config);
+    get_int_opt(mqtt, "payload-type", config.mqtt.payload_type);
+    get_bool_opt(mqtt, "msg2p-newapi", config.mqtt.msg2p_newapi);
+    get_int_opt(mqtt, "frame-interval", config.mqtt.frame_interval);
+    get_bool_opt(mqtt, "sync", config.mqtt.sync);
+  }
 }
 
 bool resolve_nvinfer_yaml(const YAML::Node& overrides_node,

@@ -2,6 +2,7 @@
 set -euo pipefail
 
 IMAGE="${IMAGE:-ghcr.io/manish9929/deepstream_box:ds6.3-xavier}"
+MOSQUITTO_IMAGE="${MOSQUITTO_IMAGE:-eclipse-mosquitto:2}"
 VISION_DIR="${VISION_DIR:-.vision}"
 
 if ! command -v docker >/dev/null 2>&1; then
@@ -12,8 +13,9 @@ fi
 echo "[1/4] Creating runtime directories under ${VISION_DIR}/ ..."
 mkdir -p "${VISION_DIR}/models" "${VISION_DIR}/images" "${VISION_DIR}/results" "configs"
 
-echo "[2/4] Pulling Docker image: ${IMAGE}"
+echo "[2/4] Pulling Docker images (${IMAGE} and ${MOSQUITTO_IMAGE})..."
 docker pull "${IMAGE}"
+docker pull "${MOSQUITTO_IMAGE}"
 
 echo "[3/4] Extracting default configs and docker-compose.yml (preserving existing files)..."
 TMP_CID=$(docker create "${IMAGE}")
