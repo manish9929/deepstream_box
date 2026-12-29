@@ -2,10 +2,24 @@
 set -euo pipefail
 
 BIN_CONFIG="${BIN_CONFIG:-/workspace/configs/bin_config.yaml}"
+STAY_ALIVE="${STAY_ALIVE:-0}"
+
+hold_alive_if_enabled() {
+  local exit_code="$1"
+  if [[ "${STAY_ALIVE}" == "1" ]]; then
+    echo "[deepstream-box] Exited with code ${exit_code}. Staying alive (STAY_ALIVE=1)."
+    echo "[deepstream-box] Run 'docker restart deepstream-box' to re-run, or 'docker exec -it deepstream-box bash' to inspect."
+    trap 'exit 0' TERM INT
+    sleep infinity &
+    wait $! || true
+    exit 0
+  fi
+  exit "${exit_code}"
+}
 
 if [[ ! -f "${BIN_CONFIG}" ]]; then
   echo "[ERROR] bin_config not found at: ${BIN_CONFIG}" >&2
-  exit 1
+  hold_alive_if_enabled 1
 fi
 
 GIE_CONFIG_FROM_BIN=$(awk '
@@ -43,7 +57,7 @@ if [[ -n "${ONNX_PATH}" && ! -f "${ONNX_PATH}" ]]; then
   echo "[ERROR] Model ONNX not found at: ${ONNX_PATH}" >&2
   echo "Export yolov8n.onnx on a host or Jetson and place it in .vision/models/:" >&2
   echo "  python3 scripts/export_yolov8_onnx.py --weights yolov8n.pt --out-dir .vision/models" >&2
-  exit 1
+  hold_alive_if_enabled 1
 fi
 
 ARGS=(--bin-config "${BIN_CONFIG}")
@@ -66,4 +80,12 @@ if [[ "$#" -gt 0 ]]; then
 fi
 
 echo "[Phase 1] Running deepstream_box with args: ${ARGS[*]}"
-exec /workspace/build/deepstream_box "${ARGS[@]}"
+if [[ "${STAY_ALIVE}" == "1" ]]; then
+  set +e
+  /workspace/build/deepstream_box "${ARGS[@]}"
+  rc=$?
+  set -e
+  hold_alive_if_enabled "${rc}"
+else
+  exec /workspace/build/deepstream_box "${ARGS[@]}"
+fi

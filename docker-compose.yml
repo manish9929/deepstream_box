@@ -6,7 +6,8 @@ services:
       args:
         BASE_IMAGE: nvcr.io/nvidia/deepstream-l4t:6.3-samples
     image: ghcr.io/manish9929/deepstream_box:ds6.3-xavier
-    container_name: deepstream_box_phase1
+    container_name: deepstream-box
+    restart: unless-stopped
     runtime: nvidia
     network_mode: host
     ipc: host
@@ -16,6 +17,7 @@ services:
       - NVDS_ENABLE_LATENCY_MEASUREMENT=1
       - NVDS_ENABLE_COMPONENT_LATENCY_MEASUREMENT=1
       - BIN_CONFIG=${BIN_CONFIG:-/workspace/configs/bin_config.yaml}
+      - STAY_ALIVE=${STAY_ALIVE:-1}
       # Optional ad-hoc overrides (leave unset to use configs/bin_config.yaml):
       - SOURCE_URI=${SOURCE_URI:-}
       - GIE_CONFIG=${GIE_CONFIG:-}

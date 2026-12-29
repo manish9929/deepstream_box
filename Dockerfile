@@ -17,18 +17,19 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 WORKDIR /workspace
 
 COPY CMakeLists.txt /workspace/CMakeLists.txt
-COPY docker-compose.yml /workspace/docker-compose.yml
 COPY src /workspace/src
-COPY configs /workspace/configs
-COPY scripts /workspace/scripts
 
-RUN chmod +x /workspace/scripts/run_phase1_benchmark.sh && \
-    cmake -S /workspace -B /workspace/build \
+RUN cmake -S /workspace -B /workspace/build \
       -DCMAKE_BUILD_TYPE=Release \
       -DDEEPSTREAM_DIR=/opt/nvidia/deepstream/deepstream-6.3 && \
     cmake --build /workspace/build -j"$(nproc)"
 
-RUN mkdir -p /workspace/models /workspace/results /workspace/images
+COPY configs /workspace/configs
+COPY scripts /workspace/scripts
+COPY docker-compose.yml /workspace/docker-compose.yml
+
+RUN chmod +x /workspace/scripts/run_phase1_benchmark.sh && \
+    mkdir -p /workspace/models /workspace/results /workspace/images
 
 ENV LD_LIBRARY_PATH=/opt/nvidia/deepstream/deepstream-6.3/lib:/workspace/build
 ENV PATH=/workspace/build:${PATH}
