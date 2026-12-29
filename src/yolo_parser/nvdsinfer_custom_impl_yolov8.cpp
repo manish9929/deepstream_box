@@ -1,10 +1,23 @@
+#if __has_include("NvCaffeParser.h") && __has_include("NvUffParser.h")
 #include "nvdsinfer_custom_impl.h"
+#else
+#include <vector>
+#include "nvdsinfer.h"
+
+extern "C" {
+typedef struct {
+  unsigned int numClassesConfigured;
+  std::vector<float> perClassPreclusterThreshold;
+  std::vector<float> perClassPostclusterThreshold;
+  std::vector<float>& perClassThreshold = perClassPreclusterThreshold;
+} NvDsInferParseDetectionParams;
+}
+#endif
 
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <iostream>
-#include <vector>
 
 namespace {
 
@@ -221,4 +234,6 @@ extern "C" bool NvDsInferParseYoloV8(
   return false;
 }
 
+#if __has_include("NvCaffeParser.h") && __has_include("NvUffParser.h")
 CHECK_CUSTOM_PARSE_FUNC_PROTOTYPE(NvDsInferParseYoloV8);
+#endif
