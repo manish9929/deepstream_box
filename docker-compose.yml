@@ -5,7 +5,7 @@ services:
     restart: unless-stopped
     network_mode: host
     volumes:
-      - ./configs/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+      - ${VISION_ROOT:-/opt/.av/vision}/configs/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
 
   deepstream-box:
     build:
@@ -26,9 +26,9 @@ services:
       - NVIDIA_DRIVER_CAPABILITIES=all
       - NVDS_ENABLE_LATENCY_MEASUREMENT=1
       - NVDS_ENABLE_COMPONENT_LATENCY_MEASUREMENT=1
-      - BIN_CONFIG=${BIN_CONFIG:-/workspace/configs/bin_config.yaml}
+      - BIN_CONFIG=${BIN_CONFIG:-/workspace/configs/bin_config.yml}
       - STAY_ALIVE=${STAY_ALIVE:-1}
-      # Optional ad-hoc overrides (leave unset to use configs/bin_config.yaml):
+      # Optional ad-hoc overrides (leave unset to use configs/bin_config.yml):
       - SOURCE_URI=${SOURCE_URI:-}
       - GIE_CONFIG=${GIE_CONFIG:-}
       - BENCHMARK_FRAMES=${BENCHMARK_FRAMES:-}
@@ -40,7 +40,6 @@ services:
     # group_add:
     #   - video
     volumes:
-      - ./.vision/models:/workspace/models
-      - ./configs:/workspace/configs
-      - ./.vision/results:/workspace/results
-      - ./.vision/images:/workspace/images
+      - ${VISION_ROOT:-/opt/.av/vision}/configs:/workspace/configs
+      - ${VISION_ROOT:-/opt/.av/vision}/models:/workspace/models
+      - ${VISION_ROOT:-/opt/.av/vision}/camera_files:/workspace/camera_files

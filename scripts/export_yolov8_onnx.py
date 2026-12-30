@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Export Ultralytics YOLOv8 nano/small to static ONNX compatible with TensorRT 8.5 (DeepStream 6.3)."""
+"""Export Ultralytics YOLO nano/small to static ONNX compatible with TensorRT 8.5 (DeepStream 6.3)."""
 
 import argparse
 import shutil
@@ -8,12 +8,17 @@ from pathlib import Path
 
 def main() -> None:
     parser = argparse.ArgumentParser(
-        description="Export YOLOv8n/s to static ONNX (opset 12) for DeepStream 6.3 + TensorRT 8.5."
+        description="Export YOLO to static ONNX (opset 12) for DeepStream 6.3 + TensorRT 8.5."
     )
     parser.add_argument(
         "--weights",
         default="yolov8n.pt",
         help="Path or Ultralytics model name (e.g. yolov8n.pt, yolov8s.pt).",
+    )
+    parser.add_argument(
+        "--name",
+        default="yolov26_testing",
+        help="Output ONNX base name without extension (default: yolov26_testing).",
     )
     parser.add_argument(
         "--imgsz",
@@ -29,8 +34,8 @@ def main() -> None:
     )
     parser.add_argument(
         "--out-dir",
-        default="models",
-        help="Destination directory for exported .onnx file (default: models).",
+        default="models/yolov26_testing",
+        help="Destination directory for exported .onnx file (default: models/yolov26_testing).",
     )
     args = parser.parse_args()
 
@@ -55,7 +60,8 @@ def main() -> None:
 
     out_dir = Path(args.out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
-    dest_path = out_dir / exported_path.name
+    target_name = f"{args.name}.onnx" if args.name else exported_path.name
+    dest_path = out_dir / target_name
     if exported_path.resolve() != dest_path.resolve():
         shutil.move(str(exported_path), str(dest_path))
 

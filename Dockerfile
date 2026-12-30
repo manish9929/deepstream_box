@@ -25,11 +25,13 @@ RUN cmake -S /workspace -B /workspace/build \
     cmake --build /workspace/build -j"$(nproc)"
 
 COPY configs /workspace/configs
+COPY models /workspace/models
+COPY camera_files /workspace/camera_files
 COPY scripts /workspace/scripts
 COPY docker-compose.yml /workspace/docker-compose.yml
 
 RUN chmod +x /workspace/scripts/run_phase1_benchmark.sh && \
-    mkdir -p /workspace/models /workspace/results /workspace/images
+    mkdir -p /workspace/camera_files/fps /workspace/camera_files/pfs /workspace/camera_files/images
 
 ENV LD_LIBRARY_PATH=/opt/nvidia/deepstream/deepstream-6.3/lib:/workspace/build
 ENV PATH=/workspace/build:${PATH}

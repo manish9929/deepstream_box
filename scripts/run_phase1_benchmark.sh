@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-BIN_CONFIG="${BIN_CONFIG:-/workspace/configs/bin_config.yaml}"
+BIN_CONFIG="${BIN_CONFIG:-/workspace/configs/bin_config.yml}"
 STAY_ALIVE="${STAY_ALIVE:-0}"
 
 hold_alive_if_enabled() {
@@ -32,7 +32,7 @@ GIE_CONFIG_FROM_BIN=$(awk '
     exit;
   }' "${BIN_CONFIG}")
 GIE_CONFIG_ENV="${GIE_CONFIG:-}"
-GIE_CONFIG_FOR_CHECK="${GIE_CONFIG_ENV:-${GIE_CONFIG_FROM_BIN:-/workspace/configs/config_infer_primary_yolov8n.yaml}}"
+GIE_CONFIG_FOR_CHECK="${GIE_CONFIG_ENV:-${GIE_CONFIG_FROM_BIN:-/workspace/models/yolov26_testing/config_infer.yml}}"
 
 ONNX_PATH=$(awk '
   /^primary-gie:/ { in_pgie=1; next }
@@ -56,8 +56,8 @@ fi
 
 if [[ -n "${ONNX_PATH}" && ! -f "${ONNX_PATH}" ]]; then
   echo "[ERROR] Model ONNX not found at: ${ONNX_PATH}" >&2
-  echo "Export yolov8n.onnx on a host or Jetson and place it in .vision/models/:" >&2
-  echo "  python3 scripts/export_yolov8_onnx.py --weights yolov8n.pt --out-dir .vision/models" >&2
+  echo "Export ONNX on a host or Jetson and place it at ${ONNX_PATH}:" >&2
+  echo "  python3 scripts/export_yolov8_onnx.py --weights yolov8n.pt --name yolov26_testing --out-dir /opt/.av/vision/models/yolov26_testing" >&2
   hold_alive_if_enabled 1
 fi
 

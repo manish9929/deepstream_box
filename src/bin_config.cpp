@@ -324,7 +324,7 @@ bool load_bin_config(const std::string& path,
           "gie-unique-id",
       };
       if (!resolve_nvinfer_yaml(pgie, config.gie_config_path, kPgieKeys,
-                                "/tmp/deepstream_box_pgie_resolved.yaml",
+                                "/tmp/deepstream_box_pgie_resolved.yml",
                                 config.gie_config_path, error_out)) {
         return false;
       }
@@ -373,7 +373,7 @@ bool load_bin_config(const std::string& path,
         }
 
         const std::string resolved_sgie_path =
-            "/tmp/deepstream_box_sgie_" + std::to_string(idx) + "_resolved.yaml";
+            "/tmp/deepstream_box_sgie_" + std::to_string(idx) + "_resolved.yml";
         if (!resolve_nvinfer_yaml(sgie_node, sgie_cfg.config_file_path,
                                   kSgieKeys, resolved_sgie_path,
                                   sgie_cfg.config_file_path, error_out)) {

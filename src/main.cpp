@@ -25,7 +25,7 @@ void print_usage(const char* prog) {
       << "Usage: " << prog << " [options]\n"
       << "Options:\n"
       << "  --bin-config <PATH>       Master YAML bin_config file\n"
-      << "                            [default: /workspace/configs/bin_config.yaml if present]\n"
+      << "                            [default: /workspace/configs/bin_config.yml if present]\n"
       << "  --source-type <TYPE>      uri | v4l2 | basler\n"
       << "  --uri <URI>               Input URI (file:///... or rtsp://...)\n"
       << "  --v4l2-device <DEV>       USB camera device (e.g. /dev/video0)\n"
@@ -55,7 +55,7 @@ bool starts_with(const std::string& s, const std::string& prefix) {
 }  // namespace
 
 int main(int argc, char* argv[]) {
-  const std::string default_bin_config = "/workspace/configs/bin_config.yaml";
+  const std::string default_bin_config = "/workspace/configs/bin_config.yml";
   std::string bin_config_path;
   bool bin_config_explicit = false;
 

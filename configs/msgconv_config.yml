@@ -1,4 +1,4 @@
-# DeepStream 6.3 nvmsgconv YAML configuration (based on dstest4_msgconv_config.yml)
+# DeepStream 6.3 nvmsgconv YAML configuration
 
 sensor0:
   enable: 1
@@ -18,7 +18,7 @@ place0:
 
 analytics0:
   enable: 1
-  id: yolov8n
-  description: "YOLOv8n FP16 Object Detection"
+  id: yolov26_testing
+  description: "YOLO FP16 Object Detection"
   source: deepstream_box
   version: "1.0"

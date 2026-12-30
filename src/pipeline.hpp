@@ -55,7 +55,7 @@ struct MqttConfig {
   std::string topic = "deepstream/detections";
   std::string proto_lib =
       "/opt/nvidia/deepstream/deepstream-6.3/lib/libnvds_mqtt_proto.so";
-  std::string msgconv_config = "/workspace/configs/msgconv_config.yaml";
+  std::string msgconv_config = "/workspace/configs/msgconv_config.yml";
   std::string broker_config;
   int payload_type = 1;
   bool msg2p_newapi = true;
@@ -82,8 +82,8 @@ struct PipelineConfig {
   std::string basler_serial;
 
   std::string gie_config_path =
-      "/workspace/configs/config_infer_primary_yolov8n.yaml";
-  std::string nv_config_path = "/workspace/configs/nv_config.yaml";
+      "/workspace/models/yolov26_testing/config_infer.yml";
+  std::string nv_config_path = "/workspace/configs/nv_config.yml";
   TrackerConfig tracker;
   TilerConfig tiler;
   OsdConfig osd;

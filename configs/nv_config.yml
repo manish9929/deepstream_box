@@ -1,7 +1,5 @@
 # NVIDIA DeepStream 6.3 element configuration (Jetson Xavier).
-# Referenced by configs/bin_config.yaml (`nv-config`).
-# Note: Updated from DS 6.2 sample to DS 6.3 (removed deprecated Gst-nvtracker
-# properties enable-batch-process and enable-past-frame; updated paths to deepstream-6.3).
+# Referenced by configs/bin_config.yml (`nv-config`).
 
 streammux:
   gpu-id: 0
@@ -58,7 +56,7 @@ mqtt:
   conn-str: "127.0.0.1;1883"
   topic: "deepstream/detections"
   proto-lib: /opt/nvidia/deepstream/deepstream-6.3/lib/libnvds_mqtt_proto.so
-  msgconv-config: /workspace/configs/msgconv_config.yaml
+  msgconv-config: /workspace/configs/msgconv_config.yml
   # 0 = PAYLOAD_DEEPSTREAM (full schema), 1 = PAYLOAD_DEEPSTREAM_MINIMAL (compact JSON)
   payload-type: 1
   msg2p-newapi: true
