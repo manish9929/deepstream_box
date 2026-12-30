@@ -16,7 +16,7 @@ BASE_PARENT="$(dirname "${PARENT_DIR}")"
 if [[ -w "${BASE_PARENT}" ]] || [[ -w "${VISION_ROOT}" ]]; then
   mkdir -p \
     "${VISION_ROOT}/configs" \
-    "${VISION_ROOT}/models/yolov26_testing" \
+    "${VISION_ROOT}/models/yolov8n" \
     "${VISION_ROOT}/models/secondary_example" \
     "${VISION_ROOT}/camera_files/fps" \
     "${VISION_ROOT}/camera_files/pfs" \
@@ -24,7 +24,7 @@ if [[ -w "${BASE_PARENT}" ]] || [[ -w "${VISION_ROOT}" ]]; then
 else
   sudo mkdir -p \
     "${VISION_ROOT}/configs" \
-    "${VISION_ROOT}/models/yolov26_testing" \
+    "${VISION_ROOT}/models/yolov8n" \
     "${VISION_ROOT}/models/secondary_example" \
     "${VISION_ROOT}/camera_files/fps" \
     "${VISION_ROOT}/camera_files/pfs" \
@@ -60,16 +60,16 @@ fi
 
 echo "[4/4] Done. Hidden Jetson layout at ${VISION_ROOT}:"
 echo "  ${VISION_ROOT}/configs/              (bin_config.yml, nv_config.yml, mosquitto.conf, msgconv_config.yml)"
-echo "  ${VISION_ROOT}/models/yolov26_testing/ (config_infer.yml, labels.txt, .onnx, generated .engine)"
+echo "  ${VISION_ROOT}/models/<model_name>/  (e.g. yolov8n/: config_infer.yml, labels.txt, .onnx, generated .engine)"
 echo "  ${VISION_ROOT}/camera_files/fps/     (benchmark FPS/latency JSONs)"
 echo "  ${VISION_ROOT}/camera_files/pfs/     (per-frame / profile files)"
 echo "  ${VISION_ROOT}/camera_files/images/  (saved images)"
 echo "  ${VISION_ROOT}/docker-compose.yml"
 
-MODEL_ONNX="${VISION_ROOT}/models/yolov26_testing/yolov26_testing.onnx"
+MODEL_ONNX="${VISION_ROOT}/models/yolov8n/yolov8n.onnx"
 if [[ ! -f "${MODEL_ONNX}" ]]; then
   echo ""
-  echo "[NEXT] Place your ONNX model at ${MODEL_ONNX}, then run:"
+  echo "[NEXT] Place your ONNX model at ${MODEL_ONNX} (or set primary-gie.model-name in configs/bin_config.yml), then run:"
   echo "  cd ${VISION_ROOT} && docker compose up -d --no-build"
 else
   echo ""

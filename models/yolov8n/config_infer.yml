@@ -1,13 +1,13 @@
 # DeepStream 6.3 Primary Inference Configuration (YAML, Jetson Xavier TensorRT 8.5 FP16)
-# Place yolov26_testing.onnx in this folder; TensorRT 8.5 saves the .engine file alongside it.
+# Place yolov8n.onnx in this folder; TensorRT 8.5 saves the .engine file alongside it.
 
 property:
   gpu-id: 0
   net-scale-factor: 0.0039215697906911373
   model-color-format: 0
-  onnx-file: /workspace/models/yolov26_testing/yolov26_testing.onnx
-  model-engine-file: /workspace/models/yolov26_testing/yolov26_testing.onnx_b1_gpu0_fp16.engine
-  labelfile-path: /workspace/models/yolov26_testing/labels.txt
+  onnx-file: /workspace/models/yolov8n/yolov8n.onnx
+  model-engine-file: /workspace/models/yolov8n/yolov8n.onnx_b1_gpu0_fp16.engine
+  labelfile-path: /workspace/models/yolov8n/labels.txt
   batch-size: 1
   # network-mode: 0=FP32, 1=INT8, 2=FP16
   network-mode: 2

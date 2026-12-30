@@ -22,6 +22,16 @@ if [[ ! -f "${BIN_CONFIG}" ]]; then
   hold_alive_if_enabled 1
 fi
 
+MODEL_NAME_FROM_BIN=$(awk '
+  /^primary-gie:/ { in_pgie=1; next }
+  /^[^[:space:]]/ { in_pgie=0 }
+  in_pgie && /^[[:space:]]*model-name:/ {
+    sub(/^[[:space:]]*model-name:[[:space:]]*/, "");
+    gsub(/["'\''[:space:]]/, "");
+    print;
+    exit;
+  }' "${BIN_CONFIG}")
+
 GIE_CONFIG_FROM_BIN=$(awk '
   /^primary-gie:/ { in_pgie=1; next }
   /^[^[:space:]]/ { in_pgie=0 }
@@ -31,8 +41,11 @@ GIE_CONFIG_FROM_BIN=$(awk '
     print;
     exit;
   }' "${BIN_CONFIG}")
+if [[ -z "${GIE_CONFIG_FROM_BIN}" && -n "${MODEL_NAME_FROM_BIN}" ]]; then
+  GIE_CONFIG_FROM_BIN="/workspace/models/${MODEL_NAME_FROM_BIN}/config_infer.yml"
+fi
 GIE_CONFIG_ENV="${GIE_CONFIG:-}"
-GIE_CONFIG_FOR_CHECK="${GIE_CONFIG_ENV:-${GIE_CONFIG_FROM_BIN:-/workspace/models/yolov26_testing/config_infer.yml}}"
+GIE_CONFIG_FOR_CHECK="${GIE_CONFIG_ENV:-${GIE_CONFIG_FROM_BIN:-/workspace/models/yolov8n/config_infer.yml}}"
 
 ONNX_PATH=$(awk '
   /^primary-gie:/ { in_pgie=1; next }
@@ -57,7 +70,7 @@ fi
 if [[ -n "${ONNX_PATH}" && ! -f "${ONNX_PATH}" ]]; then
   echo "[ERROR] Model ONNX not found at: ${ONNX_PATH}" >&2
   echo "Export ONNX on a host or Jetson and place it at ${ONNX_PATH}:" >&2
-  echo "  python3 scripts/export_yolov8_onnx.py --weights yolov8n.pt --name yolov26_testing --out-dir /opt/.av/vision/models/yolov26_testing" >&2
+  echo "  python3 scripts/export_yolov8_onnx.py --weights yolov8n.pt --name ${MODEL_NAME_FROM_BIN:-yolov8n} --out-dir /opt/.av/vision/models/${MODEL_NAME_FROM_BIN:-yolov8n}" >&2
   hold_alive_if_enabled 1
 fi
 

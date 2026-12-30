@@ -18,7 +18,7 @@ place0:
 
 analytics0:
   enable: 1
-  id: yolov26_testing
+  id: primary_detector
   description: "YOLO FP16 Object Detection"
   source: deepstream_box
   version: "1.0"

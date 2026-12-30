@@ -17,8 +17,8 @@ def main() -> None:
     )
     parser.add_argument(
         "--name",
-        default="yolov26_testing",
-        help="Output ONNX base name without extension (default: yolov26_testing).",
+        default="yolov8n",
+        help="Output ONNX base name without extension (default: yolov8n).",
     )
     parser.add_argument(
         "--imgsz",
@@ -34,8 +34,8 @@ def main() -> None:
     )
     parser.add_argument(
         "--out-dir",
-        default="models/yolov26_testing",
-        help="Destination directory for exported .onnx file (default: models/yolov26_testing).",
+        default=None,
+        help="Destination directory for exported .onnx (default: models/<name>).",
     )
     args = parser.parse_args()
 
@@ -58,7 +58,7 @@ def main() -> None:
         )
     )
 
-    out_dir = Path(args.out_dir)
+    out_dir = Path(args.out_dir) if args.out_dir else Path("models") / args.name
     out_dir.mkdir(parents=True, exist_ok=True)
     target_name = f"{args.name}.onnx" if args.name else exported_path.name
     dest_path = out_dir / target_name

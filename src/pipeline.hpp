@@ -82,7 +82,7 @@ struct PipelineConfig {
   std::string basler_serial;
 
   std::string gie_config_path =
-      "/workspace/models/yolov26_testing/config_infer.yml";
+      "/workspace/models/yolov8n/config_infer.yml";
   std::string nv_config_path = "/workspace/configs/nv_config.yml";
   TrackerConfig tracker;
   TilerConfig tiler;

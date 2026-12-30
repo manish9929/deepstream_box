@@ -309,7 +309,17 @@ bool load_bin_config(const std::string& path,
     }
 
     if (const auto pgie = root["primary-gie"]) {
-      get_string_opt(pgie, "config-file", config.gie_config_path);
+      std::string model_name;
+      std::string model_dir;
+      get_string_opt(pgie, "model-name", model_name);
+      if (!get_string_opt(pgie, "model-dir", model_dir) &&
+          !model_name.empty()) {
+        model_dir = "/workspace/models/" + model_name;
+      }
+      if (!get_string_opt(pgie, "config-file", config.gie_config_path) &&
+          !model_dir.empty()) {
+        config.gie_config_path = model_dir + "/config_infer.yml";
+      }
       get_int_opt(pgie, "batch-size", config.batch_size);
 
       static const std::vector<const char*> kPgieKeys = {
@@ -361,7 +371,19 @@ bool load_bin_config(const std::string& path,
         get_string_opt(sgie_node, "name", sgie_cfg.name);
         get_bool_opt(sgie_node, "enable", sgie_cfg.enable);
         get_int_opt(sgie_node, "batch-size", sgie_cfg.batch_size);
-        get_string_opt(sgie_node, "config-file", sgie_cfg.config_file_path);
+
+        std::string sgie_model_name;
+        std::string sgie_model_dir;
+        get_string_opt(sgie_node, "model-name", sgie_model_name);
+        if (!get_string_opt(sgie_node, "model-dir", sgie_model_dir) &&
+            !sgie_model_name.empty()) {
+          sgie_model_dir = "/workspace/models/" + sgie_model_name;
+        }
+        if (!get_string_opt(sgie_node, "config-file",
+                            sgie_cfg.config_file_path) &&
+            !sgie_model_dir.empty()) {
+          sgie_cfg.config_file_path = sgie_model_dir + "/config_infer.yml";
+        }
 
         if (!sgie_cfg.enable) {
           continue;

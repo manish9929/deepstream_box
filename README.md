@@ -14,15 +14,15 @@ All runtime configs, models, TensorRT engines, and camera/benchmark files live u
 │   ├── nv_config.yml             # DeepStream elements (streammux, tracker, tiler, osd, sink0, mqtt)
 │   ├── mosquitto.conf            # Eclipse Mosquitto broker config (port 1883)
 │   └── msgconv_config.yml        # nvmsgconv sensor/place/analytics metadata
-├── models/
-│   ├── yolov26_testing/          # Per-model folder
-│   │   ├── config_infer.yml      # nvinfer YAML for this model (FP16)
-│   │   ├── labels.txt            # Class labels
-│   │   ├── yolov26_testing.onnx  # Exported ONNX model
-│   │   └── yolov26_testing.onnx_b1_gpu0_fp16.engine  # Generated here on first Jetson run
-│   └── secondary_example/
-│       ├── config_infer.yml
-│       └── labels.txt
+└── models/
+    ├── <model_name>/             # Any model folder (default example: yolov8n/)
+    │   ├── config_infer.yml      # nvinfer YAML for this model (FP16)
+    │   ├── labels.txt            # Class labels
+    │   ├── <model_name>.onnx     # Exported ONNX model
+    │   └── <model_name>.onnx_b1_gpu0_fp16.engine  # Generated here on first Jetson run
+    └── secondary_example/
+        ├── config_infer.yml
+        └── labels.txt
 └── camera_files/
     ├── fps/                      # phase1_benchmark.json (FPS & latency summary)
     ├── pfs/                      # Per-frame / camera profile files
@@ -52,11 +52,12 @@ All runtime configs, models, TensorRT engines, and camera/benchmark files live u
    ./docker_pull.sh
    ```
 
-3. **Export ONNX into `/opt/.av/vision/models/yolov26_testing/yolov26_testing.onnx`**:
+3. **Export ONNX into `/opt/.av/vision/models/<model_name>/`** (default example `yolov8n`):
    ```bash
    pip install ultralytics onnx onnxsim
-   python3 scripts/export_yolov8_onnx.py --weights yolov8n.pt --name yolov26_testing --imgsz 640 --opset 12 --out-dir /opt/.av/vision/models/yolov26_testing
+   python3 scripts/export_yolov8_onnx.py --weights yolov8n.pt --name yolov8n --imgsz 640 --opset 12 --out-dir /opt/.av/vision/models/yolov8n
    ```
+   *(To switch models later, drop a new `<model_name>/` folder with `config_infer.yml`, `<model_name>.onnx`, and `labels.txt` under `/opt/.av/vision/models/`, set `primary-gie.model-name: <model_name>` in `/opt/.av/vision/configs/bin_config.yml`, and run `docker restart deepstream-box`.)*
 
 4. **Start DeepStream + Mosquitto**:
    ```bash
@@ -65,7 +66,7 @@ All runtime configs, models, TensorRT engines, and camera/benchmark files live u
    docker ps
    docker logs -f deepstream-box
    ```
-   The first run builds `/opt/.av/vision/models/yolov26_testing/yolov26_testing.onnx_b1_gpu0_fp16.engine` via TensorRT 8.5 and writes FPS/latency metrics to `/opt/.av/vision/camera_files/fps/phase1_benchmark.json`.
+   The first run builds `/opt/.av/vision/models/<model_name>/<model_name>.onnx_b1_gpu0_fp16.engine` via TensorRT 8.5 and writes FPS/latency metrics to `/opt/.av/vision/camera_files/fps/phase1_benchmark.json`.
 
 5. **Watch live MQTT detections**:
    ```bash
