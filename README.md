@@ -14,15 +14,20 @@ All runtime configs, models, TensorRT engines, and camera/benchmark files live u
 │   ├── nv_config.yml             # DeepStream elements (streammux, tracker, tiler, osd, sink0, mqtt)
 │   ├── mosquitto.conf            # Eclipse Mosquitto broker config (port 1883)
 │   └── msgconv_config.yml        # nvmsgconv sensor/place/analytics metadata
-└── models/
-    ├── <model_name>/             # Any model folder (default example: yolov8n/)
-    │   ├── config_infer.yml      # nvinfer YAML for this model (FP16)
-    │   ├── labels.txt            # Class labels
-    │   ├── <model_name>.onnx     # Exported ONNX model
-    │   └── <model_name>.onnx_b1_gpu0_fp16.engine  # Generated here on first Jetson run
-    └── secondary_example/
-        ├── config_infer.yml
-        └── labels.txt
+├── models/
+│   ├── yolov8n/                  # YOLOv8n fallback (NvDsInferParseYoloV8, cluster-mode: 2)
+│   │   ├── config_infer.yml
+│   │   ├── labels.txt
+│   │   ├── yolov8n.onnx
+│   │   └── yolov8n.onnx_b1_gpu0_fp16.engine
+│   ├── yolo26m/                  # YOLO26m end2end [1,300,6] (NvDsInferParseYolo26, cluster-mode: 4)
+│   │   ├── config_infer.yml
+│   │   ├── labels.txt
+│   │   ├── yolo26m.onnx          # Must be exported with opset <= 17 (recommended: 14..16) for TRT 8.5
+│   │   └── yolo26m.onnx_b1_gpu0_fp16.engine
+│   └── secondary_example/
+│       ├── config_infer.yml
+│       └── labels.txt
 └── camera_files/
     ├── fps/                      # phase1_benchmark.json (FPS & latency summary)
     ├── pfs/                      # Per-frame / camera profile files
@@ -52,12 +57,19 @@ All runtime configs, models, TensorRT engines, and camera/benchmark files live u
    ./docker_pull.sh
    ```
 
-3. **Export ONNX into `/opt/.av/vision/models/<model_name>/`** (default example `yolov8n`):
+3. **Export & validate ONNX on your dev machine** (keep `onnx` / `ultralytics` out of the production Jetson container; TensorRT 8.5.2.2 supports up to **opset 17**, default **opset 14**):
    ```bash
-   pip install ultralytics onnx onnxsim
-   python3 scripts/export_yolov8_onnx.py --weights yolov8n.pt --name yolov8n --imgsz 640 --opset 12 --out-dir /opt/.av/vision/models/yolov8n
+   pip install -r requirements-dev.txt
+
+   # Option A — YOLOv8n (baseline fallback):
+   python3 scripts/export_yolov8_onnx.py --weights yolov8n.pt --name yolov8n --opset 14 --out-dir /opt/.av/vision/models/yolov8n
+   python3 scripts/validate_onnx.py /opt/.av/vision/models/yolov8n/yolov8n.onnx
+
+   # Option B — YOLO26m (end2end [1, 300, 6]):
+   python3 scripts/export_yolov8_onnx.py --weights yolo26m.pt --name yolo26m --opset 14 --out-dir /opt/.av/vision/models/yolo26m
+   python3 scripts/validate_onnx.py /opt/.av/vision/models/yolo26m/yolo26m.onnx
    ```
-   *(To switch models later, drop a new `<model_name>/` folder with `config_infer.yml`, `<model_name>.onnx`, and `labels.txt` under `/opt/.av/vision/models/`, point `primary-gie.config-file` to `/workspace/models/<model_name>/config_infer.yml` in `/opt/.av/vision/configs/bin_config.yml`, and run `docker restart deepstream-box`.)*
+   *(To switch to `yolo26m`, point `primary-gie.config-file-path` to `../models/yolo26m/config_infer.yml` in `/opt/.av/vision/configs/bin_config.yml`. You can also pre-verify TensorRT 8.5 engine conversion inside the Jetson container via `docker exec -it deepstream-box /workspace/scripts/validate_trt_engine.sh /workspace/models/yolo26m/yolo26m.onnx`.)*
 
 4. **Start DeepStream + Mosquitto**:
    ```bash

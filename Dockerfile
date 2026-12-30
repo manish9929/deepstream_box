@@ -30,7 +30,8 @@ COPY camera_files /workspace/camera_files
 COPY scripts /workspace/scripts
 COPY docker-compose.yml /workspace/docker-compose.yml
 
-RUN chmod +x /workspace/scripts/run_phase1_benchmark.sh && \
+RUN chmod +x /workspace/scripts/run_phase1_benchmark.sh \
+      /workspace/scripts/validate_trt_engine.sh && \
     mkdir -p /workspace/camera_files/fps /workspace/camera_files/pfs /workspace/camera_files/images
 
 ENV LD_LIBRARY_PATH=/opt/nvidia/deepstream/deepstream-6.3/lib:/workspace/build

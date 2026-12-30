@@ -10,6 +10,14 @@ if ! command -v docker >/dev/null 2>&1; then
   exit 1
 fi
 
+if docker compose version >/dev/null 2>&1; then
+  COMPOSE_CMD="docker compose"
+elif command -v docker-compose >/dev/null 2>&1; then
+  COMPOSE_CMD="docker-compose"
+else
+  COMPOSE_CMD=""
+fi
+
 echo "[1/4] Creating hidden runtime tree under ${VISION_ROOT} ..."
 PARENT_DIR="$(dirname "${VISION_ROOT}")"
 BASE_PARENT="$(dirname "${PARENT_DIR}")"
@@ -17,6 +25,7 @@ if [[ -w "${BASE_PARENT}" ]] || [[ -w "${VISION_ROOT}" ]]; then
   mkdir -p \
     "${VISION_ROOT}/configs" \
     "${VISION_ROOT}/models/yolov8n" \
+    "${VISION_ROOT}/models/yolo26m" \
     "${VISION_ROOT}/models/secondary_example" \
     "${VISION_ROOT}/camera_files/fps" \
     "${VISION_ROOT}/camera_files/pfs" \
@@ -25,6 +34,7 @@ else
   sudo mkdir -p \
     "${VISION_ROOT}/configs" \
     "${VISION_ROOT}/models/yolov8n" \
+    "${VISION_ROOT}/models/yolo26m" \
     "${VISION_ROOT}/models/secondary_example" \
     "${VISION_ROOT}/camera_files/fps" \
     "${VISION_ROOT}/camera_files/pfs" \
@@ -60,19 +70,18 @@ fi
 
 echo "[4/4] Done. Hidden Jetson layout at ${VISION_ROOT}:"
 echo "  ${VISION_ROOT}/configs/              (bin_config.yml, nv_config.yml, mosquitto.conf, msgconv_config.yml)"
-echo "  ${VISION_ROOT}/models/<model_name>/  (e.g. yolov8n/: config_infer.yml, labels.txt, .onnx, generated .engine)"
+echo "  ${VISION_ROOT}/models/yolov8n/       (YOLOv8n fallback: config_infer.yml, labels.txt)"
+echo "  ${VISION_ROOT}/models/yolo26m/       (YOLO26m end2end: config_infer.yml, labels.txt)"
 echo "  ${VISION_ROOT}/camera_files/fps/     (benchmark FPS/latency JSONs)"
-echo "  ${VISION_ROOT}/camera_files/pfs/     (per-frame / profile files)"
+echo "  ${VISION_ROOT}/camera_files/pfs/     (Basler .pfs / profile files)"
 echo "  ${VISION_ROOT}/camera_files/images/  (saved images)"
 echo "  ${VISION_ROOT}/docker-compose.yml"
 
-MODEL_ONNX="${VISION_ROOT}/models/yolov8n/yolov8n.onnx"
-if [[ ! -f "${MODEL_ONNX}" ]]; then
+if [[ -n "${COMPOSE_CMD}" ]]; then
   echo ""
-  echo "[NEXT] Place your ONNX model at ${MODEL_ONNX} (or update primary-gie.config-file in configs/bin_config.yml), then run:"
-  echo "  cd ${VISION_ROOT} && docker compose up -d --no-build"
+  echo "[NEXT] Place your opset<=17 ONNX model under ${VISION_ROOT}/models/<model>/, then run:"
+  echo "  cd ${VISION_ROOT} && ${COMPOSE_CMD} up -d --no-build"
 else
   echo ""
-  echo "[NEXT] Model found. Run:"
-  echo "  cd ${VISION_ROOT} && docker compose up -d --no-build"
+  echo "[WARN] Neither 'docker compose' nor 'docker-compose' was found. Install docker-compose-plugin or run containers manually with 'docker run'."
 fi

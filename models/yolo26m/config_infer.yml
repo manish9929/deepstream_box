@@ -1,0 +1,27 @@
+# DeepStream 6.3 Primary Inference Configuration for YOLO26m (end2end [1, 300, 6], FP16)
+# Export yolo26m.pt with opset <= 17 (recommended: 14..16) for TensorRT 8.5.2.2.
+
+property:
+  gpu-id: 0
+  net-scale-factor: 0.0039215697906911373
+  model-color-format: 0
+  onnx-file: /workspace/models/yolo26m/yolo26m.onnx
+  model-engine-file: /workspace/models/yolo26m/yolo26m.onnx_b1_gpu0_fp16.engine
+  labelfile-path: /workspace/models/yolo26m/labels.txt
+  batch-size: 1
+  # network-mode: 0=FP32, 1=INT8, 2=FP16
+  network-mode: 2
+  num-detected-classes: 80
+  interval: 0
+  gie-unique-id: 1
+  process-mode: 1
+  network-type: 0
+  # cluster-mode=4: No clustering (YOLO26m end2end=True is already NMS-free)
+  cluster-mode: 4
+  maintain-aspect-ratio: 1
+  symmetric-padding: 1
+  parse-bbox-func-name: NvDsInferParseYolo26
+  custom-lib-path: /workspace/build/libnvdsinfer_custom_impl_yolov8.so
+
+class-attrs-all:
+  pre-cluster-threshold: 0.25

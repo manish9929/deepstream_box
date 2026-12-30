@@ -53,6 +53,8 @@ miscellaneous:
 primary-gie:
   plugin-type: 0
   config-file-path: ../models/yolov8n/config_infer.yml
+  # To test YOLO26m (requires opset <= 17 ONNX in /opt/.av/vision/models/yolo26m/yolo26m.onnx):
+  # config-file-path: ../models/yolo26m/config_infer.yml
 
 # Secondary GIE Configuration
 secondary-gie:
