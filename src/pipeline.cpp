@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cstring>
+#include <dlfcn.h>
 #include <filesystem>
 #include <iomanip>
 #include <iostream>
@@ -177,7 +178,27 @@ bool DeepStreamPipeline::init() {
   if (config_.image_save.enable) {
     std::error_code ec;
     std::filesystem::create_directories(config_.image_save.save_path, ec);
-    obj_enc_ctx_ = nvds_obj_enc_create_context(config_.source_gpu_id);
+    obj_enc_lib_ = dlopen("libnvds_batch_jpegenc.so", RTLD_LAZY);
+    if (!obj_enc_lib_) {
+      std::cerr << "[Pipeline] Failed to load libnvds_batch_jpegenc.so: "
+                << dlerror() << "\n";
+      return false;
+    }
+    fn_enc_create_ = reinterpret_cast<FnEncCreate>(
+        dlsym(obj_enc_lib_, "nvds_obj_enc_create_context"));
+    fn_enc_process_ = reinterpret_cast<FnEncProcess>(
+        dlsym(obj_enc_lib_, "nvds_obj_enc_process"));
+    fn_enc_finish_ = reinterpret_cast<FnEncFinish>(
+        dlsym(obj_enc_lib_, "nvds_obj_enc_finish"));
+    fn_enc_destroy_ = reinterpret_cast<FnEncDestroy>(
+        dlsym(obj_enc_lib_, "nvds_obj_enc_destroy_context"));
+    if (!fn_enc_create_ || !fn_enc_process_ || !fn_enc_finish_ ||
+        !fn_enc_destroy_) {
+      std::cerr << "[Pipeline] Missing nvds_obj_enc symbols in "
+                   "libnvds_batch_jpegenc.so.\n";
+      return false;
+    }
+    obj_enc_ctx_ = fn_enc_create_(config_.source_gpu_id);
     if (!obj_enc_ctx_) {
       std::cerr << "[Pipeline] Failed to create nvds_obj_enc context.\n";
       return false;
@@ -544,9 +565,13 @@ void DeepStreamPipeline::cleanup() {
     g_main_loop_unref(loop_);
     loop_ = nullptr;
   }
-  if (obj_enc_ctx_ != nullptr) {
-    nvds_obj_enc_destroy_context(obj_enc_ctx_);
+  if (obj_enc_ctx_ != nullptr && fn_enc_destroy_ != nullptr) {
+    fn_enc_destroy_(obj_enc_ctx_);
     obj_enc_ctx_ = nullptr;
+  }
+  if (obj_enc_lib_ != nullptr) {
+    dlclose(obj_enc_lib_);
+    obj_enc_lib_ = nullptr;
   }
 }
 
@@ -738,14 +763,14 @@ void DeepStreamPipeline::maybe_save_frame(
     std::snprintf(frame_args.fileNameImg, FILE_NAME_SIZE, "%s",
                   full_path.c_str());
 
-    if (nvds_obj_enc_process(obj_enc_ctx_, &frame_args, surface, nullptr,
-                             frame_meta)) {
+    if (fn_enc_process_(obj_enc_ctx_, &frame_args, surface, nullptr,
+                        frame_meta)) {
       any_enqueued = true;
     }
   }
 
   if (any_enqueued) {
-    nvds_obj_enc_finish(obj_enc_ctx_);
+    fn_enc_finish_(obj_enc_ctx_);
     last_save_time_ = now;
     has_saved_once_ = true;
   }

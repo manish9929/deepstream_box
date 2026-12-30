@@ -12,6 +12,8 @@
 #include <gst/gst.h>
 
 #include "benchmark.hpp"
+#include "gstnvdsmeta.h"
+#include "nvbufsurface.h"
 #include "nvds_obj_encode.h"
 
 namespace dsbox {
@@ -194,6 +196,20 @@ class DeepStreamPipeline {
   GstPad* tee_main_pad_ = nullptr;
   GstPad* tee_mqtt_pad_ = nullptr;
 
+  using FnEncCreate = NvDsObjEncCtxHandle (*)(int);
+  using FnEncProcess = bool (*)(NvDsObjEncCtxHandle,
+                                NvDsObjEncUsrArgs*,
+                                NvBufSurface*,
+                                NvDsObjectMeta*,
+                                NvDsFrameMeta*);
+  using FnEncFinish = void (*)(NvDsObjEncCtxHandle);
+  using FnEncDestroy = void (*)(NvDsObjEncCtxHandle);
+
+  void* obj_enc_lib_ = nullptr;
+  FnEncCreate fn_enc_create_ = nullptr;
+  FnEncProcess fn_enc_process_ = nullptr;
+  FnEncFinish fn_enc_finish_ = nullptr;
+  FnEncDestroy fn_enc_destroy_ = nullptr;
   NvDsObjEncCtxHandle obj_enc_ctx_ = nullptr;
   std::uint64_t saved_image_count_ = 0;
   std::chrono::steady_clock::time_point last_save_time_{};
