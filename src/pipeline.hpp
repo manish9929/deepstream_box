@@ -12,6 +12,7 @@
 #include <gst/gst.h>
 
 #include "benchmark.hpp"
+#include "nvds_obj_encode.h"
 
 namespace dsbox {
 
@@ -19,6 +20,7 @@ enum class SourceType {
   Uri,
   V4l2,
   Basler,
+  Zed2i,
 };
 
 struct TrackerConfig {
@@ -63,11 +65,20 @@ struct MqttConfig {
   bool sync = false;
 };
 
+struct ImageSaveConfig {
+  bool enable = false;
+  int save_fps_n = 1;
+  int save_fps_d = 2;
+  std::string save_path = "/workspace/camera_files/images/";
+  int file_type = 1;  // 1: jpeg
+  std::string file_name_format = "image_%06d.jpeg";
+};
+
 struct SecondaryGieConfig {
   std::string name;
   bool enable = false;
   std::string config_file_path;
-  int batch_size = 16;
+  int batch_size = -1;
 };
 
 struct PipelineConfig {
@@ -79,6 +90,9 @@ struct PipelineConfig {
   int camera_height = 720;
   int camera_fps_n = 30;
   int camera_fps_d = 1;
+  std::string pfs_location;
+  int source_gpu_id = 0;
+  int cudadec_memtype = 0;
   std::string basler_serial;
 
   std::string gie_config_path =
@@ -88,7 +102,11 @@ struct PipelineConfig {
   TilerConfig tiler;
   OsdConfig osd;
   MqttConfig mqtt;
+  ImageSaveConfig image_save;
   std::vector<SecondaryGieConfig> secondary_gies;
+
+  bool display_enable = false;
+  bool inference_debug_enable = false;
 
   int mux_gpu_id = 0;
   int mux_width = 1280;
@@ -122,6 +140,9 @@ class DeepStreamPipeline {
  private:
   bool build_uri_source_branch();
   bool build_v4l2_source_branch();
+  void maybe_save_frame(GstBuffer* buf,
+                        NvDsBatchMeta* batch_meta,
+                        std::chrono::steady_clock::time_point now);
 
   static void on_source_setup(GstElement* decodebin,
                               GstElement* source,
@@ -172,6 +193,11 @@ class DeepStreamPipeline {
   GstPad* mux_sink_pad_ = nullptr;
   GstPad* tee_main_pad_ = nullptr;
   GstPad* tee_mqtt_pad_ = nullptr;
+
+  NvDsObjEncCtxHandle obj_enc_ctx_ = nullptr;
+  std::uint64_t saved_image_count_ = 0;
+  std::chrono::steady_clock::time_point last_save_time_{};
+  bool has_saved_once_ = false;
 
   guint bus_watch_id_ = 0;
   guint timeout_id_ = 0;

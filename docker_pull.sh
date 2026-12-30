@@ -69,7 +69,7 @@ echo "  ${VISION_ROOT}/docker-compose.yml"
 MODEL_ONNX="${VISION_ROOT}/models/yolov8n/yolov8n.onnx"
 if [[ ! -f "${MODEL_ONNX}" ]]; then
   echo ""
-  echo "[NEXT] Place your ONNX model at ${MODEL_ONNX} (or set primary-gie.model-name in configs/bin_config.yml), then run:"
+  echo "[NEXT] Place your ONNX model at ${MODEL_ONNX} (or update primary-gie.config-file in configs/bin_config.yml), then run:"
   echo "  cd ${VISION_ROOT} && docker compose up -d --no-build"
 else
   echo ""

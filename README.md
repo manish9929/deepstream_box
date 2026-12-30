@@ -57,7 +57,7 @@ All runtime configs, models, TensorRT engines, and camera/benchmark files live u
    pip install ultralytics onnx onnxsim
    python3 scripts/export_yolov8_onnx.py --weights yolov8n.pt --name yolov8n --imgsz 640 --opset 12 --out-dir /opt/.av/vision/models/yolov8n
    ```
-   *(To switch models later, drop a new `<model_name>/` folder with `config_infer.yml`, `<model_name>.onnx`, and `labels.txt` under `/opt/.av/vision/models/`, set `primary-gie.model-name: <model_name>` in `/opt/.av/vision/configs/bin_config.yml`, and run `docker restart deepstream-box`.)*
+   *(To switch models later, drop a new `<model_name>/` folder with `config_infer.yml`, `<model_name>.onnx`, and `labels.txt` under `/opt/.av/vision/models/`, point `primary-gie.config-file` to `/workspace/models/<model_name>/config_infer.yml` in `/opt/.av/vision/configs/bin_config.yml`, and run `docker restart deepstream-box`.)*
 
 4. **Start DeepStream + Mosquitto**:
    ```bash

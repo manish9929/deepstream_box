@@ -35,12 +35,15 @@ MODEL_NAME_FROM_BIN=$(awk '
 GIE_CONFIG_FROM_BIN=$(awk '
   /^primary-gie:/ { in_pgie=1; next }
   /^[^[:space:]]/ { in_pgie=0 }
-  in_pgie && /^[[:space:]]*config-file:/ {
-    sub(/^[[:space:]]*config-file:[[:space:]]*/, "");
+  in_pgie && /^[[:space:]]*config-file(-path)?:/ {
+    sub(/^[[:space:]]*config-file(-path)?:[[:space:]]*/, "");
     gsub(/["'\''[:space:]]/, "");
     print;
     exit;
   }' "${BIN_CONFIG}")
+if [[ -n "${GIE_CONFIG_FROM_BIN}" && "${GIE_CONFIG_FROM_BIN}" != /* ]]; then
+  GIE_CONFIG_FROM_BIN="$(realpath -m "$(dirname "${BIN_CONFIG}")/${GIE_CONFIG_FROM_BIN}")"
+fi
 if [[ -z "${GIE_CONFIG_FROM_BIN}" && -n "${MODEL_NAME_FROM_BIN}" ]]; then
   GIE_CONFIG_FROM_BIN="/workspace/models/${MODEL_NAME_FROM_BIN}/config_infer.yml"
 fi

@@ -59,6 +59,8 @@ target_link_libraries(deepstream_box PRIVATE
   PkgConfig::YAML_CPP
   nvdsgst_meta
   nvds_meta
+  nvbufsurface
+  nvds_batch_jpegenc
 )
 
 target_compile_options(deepstream_box PRIVATE

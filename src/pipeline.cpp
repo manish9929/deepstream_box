@@ -3,10 +3,14 @@
 #include <algorithm>
 #include <cctype>
 #include <cstring>
+#include <filesystem>
+#include <iomanip>
 #include <iostream>
+#include <sstream>
 #include <vector>
 
 #include "gstnvdsmeta.h"
+#include "nvbufsurface.h"
 #include "nvds_latency_meta.h"
 
 namespace dsbox {
@@ -26,6 +30,36 @@ std::string to_upper_copy(std::string s) {
     return static_cast<char>(std::toupper(c));
   });
   return s;
+}
+
+std::string format_image_filename(const std::string& pattern,
+                                  std::uint64_t index) {
+  const std::size_t pct = pattern.find('%');
+  if (pct == std::string::npos) {
+    return pattern + "_" + std::to_string(index) + ".jpeg";
+  }
+  const std::size_t d_pos = pattern.find('d', pct + 1);
+  if (d_pos == std::string::npos) {
+    return "image_" + std::to_string(index) + ".jpeg";
+  }
+  int width = 0;
+  try {
+    const std::string spec = pattern.substr(pct + 1, d_pos - pct - 1);
+    if (!spec.empty()) {
+      width = std::stoi(spec);
+    }
+  } catch (...) {
+    width = 0;
+  }
+  std::ostringstream oss;
+  oss << pattern.substr(0, pct);
+  if (width > 0) {
+    oss << std::setw(width) << std::setfill('0') << index;
+  } else {
+    oss << index;
+  }
+  oss << pattern.substr(d_pos + 1);
+  return oss.str();
 }
 
 }  // namespace
@@ -128,11 +162,26 @@ bool DeepStreamPipeline::build_v4l2_source_branch() {
 
 bool DeepStreamPipeline::init() {
   if (config_.source_type == SourceType::Basler) {
-    std::cerr << "[Pipeline] source0.type=basler requires the Basler pylon "
+    std::cerr << "[Pipeline] source.type=basler/1 requires the Basler pylon "
                  "ARM64 C++ SDK + appsrc integration (gst-plugin-pylon "
                  "requires GStreamer >= 1.20, whereas DeepStream 6.3 uses "
                  "GStreamer 1.16).\n";
     return false;
+  }
+  if (config_.source_type == SourceType::Zed2i) {
+    std::cerr << "[Pipeline] source.type=zed2i/3 requires the Stereolabs ZED "
+                 "SDK + zedsrc GStreamer plugin.\n";
+    return false;
+  }
+
+  if (config_.image_save.enable) {
+    std::error_code ec;
+    std::filesystem::create_directories(config_.image_save.save_path, ec);
+    obj_enc_ctx_ = nvds_obj_enc_create_context(config_.source_gpu_id);
+    if (!obj_enc_ctx_) {
+      std::cerr << "[Pipeline] Failed to create nvds_obj_enc context.\n";
+      return false;
+    }
   }
 
   loop_ = g_main_loop_new(nullptr, FALSE);
@@ -166,7 +215,6 @@ bool DeepStreamPipeline::init() {
 
   g_object_set(G_OBJECT(nvinfer_),
                "config-file-path", config_.gie_config_path.c_str(),
-               "batch-size", config_.batch_size,
                nullptr);
 
   g_object_set(G_OBJECT(sink_),
@@ -237,8 +285,11 @@ bool DeepStreamPipeline::init() {
     }
     g_object_set(G_OBJECT(sgie_elem),
                  "config-file-path", sgie.config_file_path.c_str(),
-                 "batch-size", sgie.batch_size,
                  nullptr);
+    if (sgie.batch_size > 0) {
+      g_object_set(G_OBJECT(sgie_elem), "batch-size", sgie.batch_size,
+                   nullptr);
+    }
     gst_bin_add(GST_BIN(pipeline_), sgie_elem);
     sgie_elems_.push_back(sgie_elem);
     chain.push_back(sgie_elem);
@@ -493,6 +544,10 @@ void DeepStreamPipeline::cleanup() {
     g_main_loop_unref(loop_);
     loop_ = nullptr;
   }
+  if (obj_enc_ctx_ != nullptr) {
+    nvds_obj_enc_destroy_context(obj_enc_ctx_);
+    obj_enc_ctx_ = nullptr;
+  }
 }
 
 void DeepStreamPipeline::on_source_setup(GstElement* /*decodebin*/,
@@ -632,6 +687,71 @@ GstPadProbeReturn DeepStreamPipeline::on_mux_src_probe(
   return GST_PAD_PROBE_OK;
 }
 
+void DeepStreamPipeline::maybe_save_frame(
+    GstBuffer* buf,
+    NvDsBatchMeta* batch_meta,
+    std::chrono::steady_clock::time_point now) {
+  if (!config_.image_save.enable || obj_enc_ctx_ == nullptr ||
+      batch_meta == nullptr) {
+    return;
+  }
+
+  const double interval_sec =
+      static_cast<double>(std::max(1, config_.image_save.save_fps_d)) /
+      static_cast<double>(std::max(1, config_.image_save.save_fps_n));
+  if (has_saved_once_) {
+    const double since_last =
+        std::chrono::duration<double>(now - last_save_time_).count();
+    if (since_last < interval_sec) {
+      return;
+    }
+  }
+
+  GstMapInfo in_map_info{};
+  if (!gst_buffer_map(buf, &in_map_info, GST_MAP_READ)) {
+    return;
+  }
+  auto* surface = reinterpret_cast<NvBufSurface*>(in_map_info.data);
+  if (surface == nullptr) {
+    gst_buffer_unmap(buf, &in_map_info);
+    return;
+  }
+
+  bool any_enqueued = false;
+  for (NvDsMetaList* l_frame = batch_meta->frame_meta_list; l_frame != nullptr;
+       l_frame = l_frame->next) {
+    auto* frame_meta = static_cast<NvDsFrameMeta*>(l_frame->data);
+    if (!frame_meta) continue;
+
+    ++saved_image_count_;
+    const std::string fname = format_image_filename(
+        config_.image_save.file_name_format, saved_image_count_);
+    const std::string full_path =
+        (std::filesystem::path(config_.image_save.save_path) / fname).string();
+
+    NvDsObjEncUsrArgs frame_args{};
+    frame_args.isFrame = true;
+    frame_args.saveImg = TRUE;
+    frame_args.attachUsrMeta = FALSE;
+    frame_args.scaleImg = FALSE;
+    frame_args.quality = 85;
+    std::snprintf(frame_args.fileNameImg, FILE_NAME_SIZE, "%s",
+                  full_path.c_str());
+
+    if (nvds_obj_enc_process(obj_enc_ctx_, &frame_args, surface, nullptr,
+                             frame_meta)) {
+      any_enqueued = true;
+    }
+  }
+
+  if (any_enqueued) {
+    nvds_obj_enc_finish(obj_enc_ctx_);
+    last_save_time_ = now;
+    has_saved_once_ = true;
+  }
+  gst_buffer_unmap(buf, &in_map_info);
+}
+
 GstPadProbeReturn DeepStreamPipeline::on_infer_src_probe(
     GstPad* /*pad*/,
     GstPadProbeInfo* info,
@@ -685,11 +805,19 @@ GstPadProbeReturn DeepStreamPipeline::on_infer_src_probe(
     self->tracker_.record_frame(frame_meta->num_obj_meta, stage_lat_ms,
                                 ds_lat_ms);
 
+    if (self->config_.inference_debug_enable) {
+      std::cout << "[Debug] src=" << frame_meta->source_id
+                << " frame=" << frame_meta->frame_num
+                << " objs=" << frame_meta->num_obj_meta << "\n";
+    }
+
     const auto seen = self->frames_seen_.fetch_add(1) + 1;
     if (self->config_.max_frames > 0 && seen >= self->config_.max_frames) {
       self->request_stop();
     }
   }
+
+  self->maybe_save_frame(buf, batch_meta, now);
 
   return GST_PAD_PROBE_OK;
 }
