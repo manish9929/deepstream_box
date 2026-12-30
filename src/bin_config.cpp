@@ -5,6 +5,7 @@
 #include <filesystem>
 #include <fstream>
 #include <string>
+#include <unistd.h>
 #include <vector>
 
 #include <yaml-cpp/yaml.h>
@@ -34,8 +35,18 @@ std::string to_lower_copy(std::string s) {
   return s;
 }
 
+std::filesystem::path executable_dir() {
+  char buf[4096];
+  const ssize_t len = ::readlink("/proc/self/exe", buf, sizeof(buf) - 1);
+  if (len > 0) {
+    buf[len] = '\0';
+    return std::filesystem::path(buf).parent_path();
+  }
+  return std::filesystem::current_path();
+}
+
 std::string resolve_path_relative_to(const std::filesystem::path& base_dir,
-                                       const std::string& raw_path) {
+                                     const std::string& raw_path) {
   if (raw_path.empty()) {
     return raw_path;
   }
@@ -107,6 +118,7 @@ bool get_bool_opt(const YAML::Node& node, const char* key, bool& out) {
 }
 
 void parse_nv_sections(const YAML::Node& node,
+                       const std::filesystem::path& base_dir,
                        PipelineConfig& config,
                        bool& live_explicit) {
   if (const auto mux = node["streammux"]) {
@@ -135,8 +147,14 @@ void parse_nv_sections(const YAML::Node& node,
     get_int_opt(trk, "tracker-width", config.tracker.tracker_width);
     get_int_opt(trk, "tracker-height", config.tracker.tracker_height);
     get_int_opt(trk, "gpu-id", config.tracker.gpu_id);
-    get_string_opt(trk, "ll-lib-file", config.tracker.ll_lib_file);
-    get_string_opt(trk, "ll-config-file", config.tracker.ll_config_file);
+    if (get_string_opt(trk, "ll-lib-file", config.tracker.ll_lib_file)) {
+      config.tracker.ll_lib_file =
+          resolve_path_relative_to(base_dir, config.tracker.ll_lib_file);
+    }
+    if (get_string_opt(trk, "ll-config-file", config.tracker.ll_config_file)) {
+      config.tracker.ll_config_file =
+          resolve_path_relative_to(base_dir, config.tracker.ll_config_file);
+    }
   }
 
   if (const auto tiler = node["tiler"]) {
@@ -166,9 +184,18 @@ void parse_nv_sections(const YAML::Node& node,
     get_bool_opt(mqtt, "enable", config.mqtt.enable);
     get_string_opt(mqtt, "conn-str", config.mqtt.conn_str);
     get_string_opt(mqtt, "topic", config.mqtt.topic);
-    get_string_opt(mqtt, "proto-lib", config.mqtt.proto_lib);
-    get_string_opt(mqtt, "msgconv-config", config.mqtt.msgconv_config);
-    get_string_opt(mqtt, "broker-config", config.mqtt.broker_config);
+    if (get_string_opt(mqtt, "proto-lib", config.mqtt.proto_lib)) {
+      config.mqtt.proto_lib =
+          resolve_path_relative_to(base_dir, config.mqtt.proto_lib);
+    }
+    if (get_string_opt(mqtt, "msgconv-config", config.mqtt.msgconv_config)) {
+      config.mqtt.msgconv_config =
+          resolve_path_relative_to(base_dir, config.mqtt.msgconv_config);
+    }
+    if (get_string_opt(mqtt, "broker-config", config.mqtt.broker_config)) {
+      config.mqtt.broker_config =
+          resolve_path_relative_to(base_dir, config.mqtt.broker_config);
+    }
     get_int_opt(mqtt, "payload-type", config.mqtt.payload_type);
     get_bool_opt(mqtt, "msg2p-newapi", config.mqtt.msg2p_newapi);
     get_int_opt(mqtt, "frame-interval", config.mqtt.frame_interval);
@@ -177,24 +204,12 @@ void parse_nv_sections(const YAML::Node& node,
 }
 
 bool resolve_nvinfer_yaml(const YAML::Node& overrides_node,
+                          const std::filesystem::path& bin_dir,
                           const std::string& base_gie_path,
                           const std::vector<const char*>& override_keys,
                           const std::string& resolved_out_path,
                           std::string& final_path,
                           std::string& error_out) {
-  bool has_override = false;
-  for (const char* key : override_keys) {
-    std::string val;
-    if (get_string_opt(overrides_node, key, val)) {
-      has_override = true;
-      break;
-    }
-  }
-  if (!has_override) {
-    final_path = base_gie_path;
-    return true;
-  }
-
   YAML::Node base_doc;
   try {
     base_doc = YAML::LoadFile(base_gie_path);
@@ -209,6 +224,21 @@ bool resolve_nvinfer_yaml(const YAML::Node& overrides_node,
   }
   YAML::Node prop = base_doc["property"];
 
+  const std::filesystem::path gie_dir =
+      std::filesystem::path(base_gie_path).has_parent_path()
+          ? std::filesystem::path(base_gie_path).parent_path()
+          : std::filesystem::current_path();
+
+  static const std::vector<const char*> kPathKeys = {
+      "onnx-file",
+      "model-engine-file",
+      "labelfile-path",
+      "custom-lib-path",
+  };
+
+  bool modified = false;
+
+  // Apply explicit overrides from bin_config.yml (relative to bin_dir).
   for (const char* key : override_keys) {
     if (!overrides_node[key] || overrides_node[key].IsNull()) {
       continue;
@@ -218,7 +248,50 @@ bool resolve_nvinfer_yaml(const YAML::Node& overrides_node,
     if (str_val.empty()) {
       continue;
     }
-    prop[key] = YAML::Clone(overrides_node[key]);
+    const bool is_path =
+        std::find_if(kPathKeys.begin(), kPathKeys.end(), [&](const char* pk) {
+          return std::string(pk) == key;
+        }) != kPathKeys.end();
+    if (is_path) {
+      prop[key] = resolve_path_relative_to(bin_dir, str_val);
+    } else {
+      prop[key] = YAML::Clone(overrides_node[key]);
+    }
+    modified = true;
+  }
+
+  // Resolve any relative paths inside config_infer.yml relative to gie_dir.
+  for (const char* key : kPathKeys) {
+    if (!prop[key] || prop[key].IsNull()) {
+      continue;
+    }
+    const std::string val = trim_copy(prop[key].as<std::string>());
+    if (val.empty()) {
+      continue;
+    }
+    std::filesystem::path p(val);
+    std::string resolved = val;
+    if (!p.is_absolute()) {
+      resolved = resolve_path_relative_to(gie_dir, val);
+    }
+    if (std::string(key) == "custom-lib-path" &&
+        !std::filesystem::exists(resolved)) {
+      const auto fallback =
+          (executable_dir() / std::filesystem::path(resolved).filename())
+              .lexically_normal();
+      if (std::filesystem::exists(fallback)) {
+        resolved = fallback.string();
+      }
+    }
+    if (resolved != val) {
+      prop[key] = resolved;
+      modified = true;
+    }
+  }
+
+  if (!modified) {
+    final_path = base_gie_path;
+    return true;
   }
 
   YAML::Emitter emitter;
@@ -255,7 +328,7 @@ bool parse_gie_entry(const YAML::Node& node,
   std::string model_dir;
   get_string_opt(node, "model-name", model_name);
   if (!get_string_opt(node, "model-dir", model_dir) && !model_name.empty()) {
-    model_dir = "/workspace/models/" + model_name;
+    model_dir = (bin_dir / ".." / "models" / model_name).lexically_normal().string();
   }
 
   std::string explicit_cfg;
@@ -263,8 +336,8 @@ bool parse_gie_entry(const YAML::Node& node,
       get_string_opt(node, "config-file", explicit_cfg)) {
     config_path_out = resolve_path_relative_to(bin_dir, explicit_cfg);
   } else if (!model_dir.empty()) {
-    config_path_out = resolve_path_relative_to(bin_dir, model_dir) +
-                      "/config_infer.yml";
+    config_path_out =
+        resolve_path_relative_to(bin_dir, model_dir) + "/config_infer.yml";
   }
 
   get_int_opt(node, "batch-size", batch_size_out);
@@ -274,7 +347,7 @@ bool parse_gie_entry(const YAML::Node& node,
     return false;
   }
 
-  return resolve_nvinfer_yaml(node, config_path_out, override_keys,
+  return resolve_nvinfer_yaml(node, bin_dir, config_path_out, override_keys,
                               resolved_out_path, config_path_out, error_out);
 }
 
@@ -298,6 +371,15 @@ bool load_bin_config(const std::string& path,
           ? std::filesystem::path(path).parent_path()
           : std::filesystem::current_path();
 
+  config.nv_config_path =
+      resolve_path_relative_to(bin_dir, config.nv_config_path);
+  config.mqtt.msgconv_config =
+      resolve_path_relative_to(bin_dir, config.mqtt.msgconv_config);
+  config.image_save.save_path =
+      resolve_path_relative_to(bin_dir, config.image_save.save_path);
+  config.gie_config_path =
+      resolve_path_relative_to(bin_dir, config.gie_config_path);
+
   try {
     bool nv_explicit = false;
     if (root["nv-config"] && !root["nv-config"].IsNull()) {
@@ -317,10 +399,14 @@ bool load_bin_config(const std::string& path,
                     config.nv_config_path + "': " + ex.what();
         return false;
       }
-      parse_nv_sections(nv_root, config, live_explicit);
+      const std::filesystem::path nv_dir =
+          std::filesystem::path(config.nv_config_path).has_parent_path()
+              ? std::filesystem::path(config.nv_config_path).parent_path()
+              : bin_dir;
+      parse_nv_sections(nv_root, nv_dir, config, live_explicit);
     }
 
-    parse_nv_sections(root, config, live_explicit);
+    parse_nv_sections(root, bin_dir, config, live_explicit);
 
     if (const auto app = root["application"]) {
       get_u64_opt(app, "warmup-frames", config.benchmark.warmup_frames);
@@ -329,7 +415,10 @@ bool load_bin_config(const std::string& path,
       get_double_opt(app, "report-interval-sec",
                      config.benchmark.report_interval_sec);
       get_bool_opt(app, "loop-eos", config.loop_eos);
-      get_string_opt(app, "json-out", config.benchmark.json_out_path);
+      if (get_string_opt(app, "json-out", config.benchmark.json_out_path)) {
+        config.benchmark.json_out_path =
+            resolve_path_relative_to(bin_dir, config.benchmark.json_out_path);
+      }
     }
 
     const YAML::Node src = root["source"] ? root["source"] : root["source0"];

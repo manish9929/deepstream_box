@@ -59,7 +59,7 @@ struct MqttConfig {
   std::string topic = "deepstream/detections";
   std::string proto_lib =
       "/opt/nvidia/deepstream/deepstream-6.3/lib/libnvds_mqtt_proto.so";
-  std::string msgconv_config = "/workspace/configs/msgconv_config.yml";
+  std::string msgconv_config = "./msgconv_config.yml";
   std::string broker_config;
   int payload_type = 1;
   bool msg2p_newapi = true;
@@ -71,7 +71,7 @@ struct ImageSaveConfig {
   bool enable = false;
   int save_fps_n = 1;
   int save_fps_d = 2;
-  std::string save_path = "/workspace/camera_files/images/";
+  std::string save_path = "../camera_files/images/";
   int file_type = 1;  // 1: jpeg
   std::string file_name_format = "image_%06d.jpeg";
 };
@@ -97,9 +97,8 @@ struct PipelineConfig {
   int cudadec_memtype = 0;
   std::string basler_serial;
 
-  std::string gie_config_path =
-      "/workspace/models/yolov8n/config_infer.yml";
-  std::string nv_config_path = "/workspace/configs/nv_config.yml";
+  std::string gie_config_path = "../models/yolov8n/config_infer.yml";
+  std::string nv_config_path = "./nv_config.yml";
   TrackerConfig tracker;
   TilerConfig tiler;
   OsdConfig osd;

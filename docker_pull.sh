@@ -68,6 +68,11 @@ else
   echo "  Kept existing ${VISION_ROOT}/docker-compose.yml"
 fi
 
+if [[ ! -f "${VISION_ROOT}/.env" ]]; then
+  printf 'VISION_ROOT=%s\n' "${VISION_ROOT}" > "${VISION_ROOT}/.env"
+  echo "  Created ${VISION_ROOT}/.env (VISION_ROOT=${VISION_ROOT})"
+fi
+
 echo "[4/4] Done. Hidden Jetson layout at ${VISION_ROOT}:"
 echo "  ${VISION_ROOT}/configs/              (bin_config.yml, nv_config.yml, mosquitto.conf, msgconv_config.yml)"
 echo "  ${VISION_ROOT}/models/yolov8n/       (YOLOv8n fallback: config_infer.yml, labels.txt)"

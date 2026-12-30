@@ -2,11 +2,13 @@
 set -euo pipefail
 
 # Validate ONNX -> TensorRT 8.5 FP16 engine build inside the Jetson DeepStream container.
-# Usage: /workspace/scripts/validate_trt_engine.sh /workspace/models/yolo26m/yolo26m.onnx
+# Usage: ./scripts/validate_trt_engine.sh <path_to_onnx> [output_engine]
 
-ONNX_PATH="${1:-/workspace/models/yolov8n/yolov8n.onnx}"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+APP_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
+ONNX_PATH="${1:-${APP_ROOT}/models/yolov8n/yolov8n.onnx}"
 ENGINE_PATH="${2:-${ONNX_PATH}_b1_gpu0_fp16.engine}"
-TRTEXEC="/usr/src/tensorrt/bin/trtexec"
+TRTEXEC="${TRTEXEC:-/usr/src/tensorrt/bin/trtexec}"
 
 if [[ ! -x "${TRTEXEC}" ]]; then
   echo "[ERROR] trtexec not found at ${TRTEXEC}" >&2

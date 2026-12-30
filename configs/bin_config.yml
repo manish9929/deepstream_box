@@ -1,5 +1,5 @@
 # Master configuration for deepstream_box (DeepStream 6.3, Jetson Xavier).
-# Lives at /opt/.av/vision/configs/bin_config.yml (mounted to /workspace/configs/bin_config.yml).
+# Relative paths resolve from this file's directory (works inside Docker and natively).
 
 application:
   warmup-frames: 30
@@ -7,10 +7,10 @@ application:
   duration-sec: 0
   report-interval-sec: 2.0
   loop-eos: true
-  json-out: /workspace/camera_files/fps/phase1_benchmark.json
+  json-out: ../camera_files/fps/phase1_benchmark.json
 
 # DeepStream element settings (streammux, tracker, tiler, osd, sink0, mqtt):
-nv-config: /workspace/configs/nv_config.yml
+nv-config: ./nv_config.yml
 
 # Source Configuration
 source:
@@ -27,7 +27,7 @@ source:
   camera-height: 720
   camera-fps-n: 30
   camera-fps-d: 1
-  # pfs-location: /workspace/camera_files/pfs/camera.pfs
+  # pfs-location: ../camera_files/pfs/camera.pfs
   gpu-id: 0
   cudadec-memtype: 0
   stream-type: 4
@@ -37,7 +37,7 @@ image-save:
   enable: 0 # ON => 1 & OFF => 0
   save-fps-n: 1 # No of frames
   save-fps-d: 2 # per N seconds
-  save-path: /workspace/camera_files/images/
+  save-path: ../camera_files/images/
   file-type: 1 # 1: jpeg
   file-name-format: image_%06d.jpeg
 

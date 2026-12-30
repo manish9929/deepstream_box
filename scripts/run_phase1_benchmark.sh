@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-BIN_CONFIG="${BIN_CONFIG:-/workspace/configs/bin_config.yml}"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+APP_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
+BIN_CONFIG="${BIN_CONFIG:-${APP_ROOT}/configs/bin_config.yml}"
 STAY_ALIVE="${STAY_ALIVE:-0}"
 
 hold_alive_if_enabled() {
@@ -45,10 +47,10 @@ if [[ -n "${GIE_CONFIG_FROM_BIN}" && "${GIE_CONFIG_FROM_BIN}" != /* ]]; then
   GIE_CONFIG_FROM_BIN="$(realpath -m "$(dirname "${BIN_CONFIG}")/${GIE_CONFIG_FROM_BIN}")"
 fi
 if [[ -z "${GIE_CONFIG_FROM_BIN}" && -n "${MODEL_NAME_FROM_BIN}" ]]; then
-  GIE_CONFIG_FROM_BIN="/workspace/models/${MODEL_NAME_FROM_BIN}/config_infer.yml"
+  GIE_CONFIG_FROM_BIN="${APP_ROOT}/models/${MODEL_NAME_FROM_BIN}/config_infer.yml"
 fi
 GIE_CONFIG_ENV="${GIE_CONFIG:-}"
-GIE_CONFIG_FOR_CHECK="${GIE_CONFIG_ENV:-${GIE_CONFIG_FROM_BIN:-/workspace/models/yolov8n/config_infer.yml}}"
+GIE_CONFIG_FOR_CHECK="${GIE_CONFIG_ENV:-${GIE_CONFIG_FROM_BIN:-${APP_ROOT}/models/yolov8n/config_infer.yml}}"
 
 ONNX_PATH=$(awk '
   /^primary-gie:/ { in_pgie=1; next }
@@ -59,6 +61,9 @@ ONNX_PATH=$(awk '
     print;
     exit;
   }' "${BIN_CONFIG}")
+if [[ -n "${ONNX_PATH}" && "${ONNX_PATH}" != /* ]]; then
+  ONNX_PATH="$(realpath -m "$(dirname "${BIN_CONFIG}")/${ONNX_PATH}")"
+fi
 
 if [[ -z "${ONNX_PATH}" && -f "${GIE_CONFIG_FOR_CHECK}" ]]; then
   ONNX_PATH=$(awk '
@@ -68,12 +73,15 @@ if [[ -z "${ONNX_PATH}" && -f "${GIE_CONFIG_FOR_CHECK}" ]]; then
       print;
       exit;
     }' "${GIE_CONFIG_FOR_CHECK}")
+  if [[ -n "${ONNX_PATH}" && "${ONNX_PATH}" != /* ]]; then
+    ONNX_PATH="$(realpath -m "$(dirname "${GIE_CONFIG_FOR_CHECK}")/${ONNX_PATH}")"
+  fi
 fi
 
 if [[ -n "${ONNX_PATH}" && ! -f "${ONNX_PATH}" ]]; then
   echo "[ERROR] Model ONNX not found at: ${ONNX_PATH}" >&2
-  echo "Export ONNX on a host or Jetson and place it at ${ONNX_PATH}:" >&2
-  echo "  python3 scripts/export_yolov8_onnx.py --weights yolov8n.pt --name ${MODEL_NAME_FROM_BIN:-yolov8n} --out-dir /opt/.av/vision/models/${MODEL_NAME_FROM_BIN:-yolov8n}" >&2
+  echo "Export ONNX on a dev machine and place it at ${ONNX_PATH}:" >&2
+  echo "  python3 scripts/export_yolov8_onnx.py --weights yolov8n.pt --name ${MODEL_NAME_FROM_BIN:-yolov8n} --opset 14" >&2
   hold_alive_if_enabled 1
 fi
 
@@ -99,10 +107,10 @@ fi
 echo "[Phase 1] Running deepstream_box with args: ${ARGS[*]}"
 if [[ "${STAY_ALIVE}" == "1" ]]; then
   set +e
-  /workspace/build/deepstream_box "${ARGS[@]}"
+  "${APP_ROOT}/build/deepstream_box" "${ARGS[@]}"
   rc=$?
   set -e
   hold_alive_if_enabled "${rc}"
 else
-  exec /workspace/build/deepstream_box "${ARGS[@]}"
+  exec "${APP_ROOT}/build/deepstream_box" "${ARGS[@]}"
 fi

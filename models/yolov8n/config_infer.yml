@@ -5,9 +5,9 @@ property:
   gpu-id: 0
   net-scale-factor: 0.0039215697906911373
   model-color-format: 0
-  onnx-file: /workspace/models/yolov8n/yolov8n.onnx
-  model-engine-file: /workspace/models/yolov8n/yolov8n.onnx_b1_gpu0_fp16.engine
-  labelfile-path: /workspace/models/yolov8n/labels.txt
+  onnx-file: ./yolov8n.onnx
+  model-engine-file: ./yolov8n.onnx_b1_gpu0_fp16.engine
+  labelfile-path: ./labels.txt
   batch-size: 1
   # network-mode: 0=FP32, 1=INT8, 2=FP16
   network-mode: 2
@@ -21,7 +21,7 @@ property:
   maintain-aspect-ratio: 1
   symmetric-padding: 1
   parse-bbox-func-name: NvDsInferParseYoloV8
-  custom-lib-path: /workspace/build/libnvdsinfer_custom_impl_yolov8.so
+  custom-lib-path: ../../build/libnvdsinfer_custom_impl_yolov8.so
 
 class-attrs-all:
   nms-iou-threshold: 0.45

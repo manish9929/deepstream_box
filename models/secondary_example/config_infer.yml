@@ -4,9 +4,9 @@ property:
   gpu-id: 0
   net-scale-factor: 0.0039215697906911373
   model-color-format: 0
-  onnx-file: /workspace/models/secondary_example/secondary_example.onnx
-  model-engine-file: /workspace/models/secondary_example/secondary_example.onnx_b16_gpu0_fp16.engine
-  labelfile-path: /workspace/models/secondary_example/labels.txt
+  onnx-file: ./secondary_example.onnx
+  model-engine-file: ./secondary_example.onnx_b16_gpu0_fp16.engine
+  labelfile-path: ./labels.txt
   batch-size: 16
   network-mode: 2
   process-mode: 2

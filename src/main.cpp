@@ -25,7 +25,7 @@ void print_usage(const char* prog) {
       << "Usage: " << prog << " [options]\n"
       << "Options:\n"
       << "  --bin-config <PATH>       Master YAML bin_config file\n"
-      << "                            [default: /workspace/configs/bin_config.yml if present]\n"
+      << "                            [default: BIN_CONFIG env, ./configs/bin_config.yml, or <exe>/../configs/bin_config.yml]\n"
       << "  --source-type <TYPE>      uri | v4l2 | basler\n"
       << "  --uri <URI>               Input URI (file:///... or rtsp://...)\n"
       << "  --v4l2-device <DEV>       USB camera device (e.g. /dev/video0)\n"
@@ -55,7 +55,6 @@ bool starts_with(const std::string& s, const std::string& prefix) {
 }  // namespace
 
 int main(int argc, char* argv[]) {
-  const std::string default_bin_config = "/workspace/configs/bin_config.yml";
   std::string bin_config_path;
   bool bin_config_explicit = false;
 
@@ -78,8 +77,31 @@ int main(int argc, char* argv[]) {
   dsbox::PipelineConfig cfg;
   bool live_explicit = false;
 
-  if (!bin_config_explicit && std::filesystem::exists(default_bin_config)) {
-    bin_config_path = default_bin_config;
+  auto find_default_bin_config = []() -> std::string {
+    if (const char* env_cfg = std::getenv("BIN_CONFIG")) {
+      if (*env_cfg != '\0' && std::filesystem::exists(env_cfg)) {
+        return env_cfg;
+      }
+    }
+    const std::filesystem::path cwd_cfg = "configs/bin_config.yml";
+    if (std::filesystem::exists(cwd_cfg)) {
+      return std::filesystem::weakly_canonical(cwd_cfg).string();
+    }
+    std::error_code ec;
+    const auto exe_path = std::filesystem::read_symlink("/proc/self/exe", ec);
+    if (!ec && exe_path.has_parent_path()) {
+      const auto rel_cfg =
+          (exe_path.parent_path() / ".." / "configs" / "bin_config.yml")
+              .lexically_normal();
+      if (std::filesystem::exists(rel_cfg)) {
+        return rel_cfg.string();
+      }
+    }
+    return {};
+  };
+
+  if (!bin_config_explicit) {
+    bin_config_path = find_default_bin_config();
   }
   if (!bin_config_path.empty()) {
     std::string err;

@@ -56,7 +56,7 @@ mqtt:
   conn-str: "127.0.0.1;1883"
   topic: "deepstream/detections"
   proto-lib: /opt/nvidia/deepstream/deepstream-6.3/lib/libnvds_mqtt_proto.so
-  msgconv-config: /workspace/configs/msgconv_config.yml
+  msgconv-config: ./msgconv_config.yml
   # 0 = PAYLOAD_DEEPSTREAM (full schema), 1 = PAYLOAD_DEEPSTREAM_MINIMAL (compact JSON)
   payload-type: 1
   msg2p-newapi: true
