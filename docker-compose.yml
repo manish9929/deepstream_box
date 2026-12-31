@@ -15,7 +15,9 @@ services:
         BASE_IMAGE: nvcr.io/nvidia/deepstream-l4t:6.3-samples
     image: ghcr.io/manish9929/deepstream_box:ds6.3-xavier
     container_name: deepstream-box
-    restart: unless-stopped
+    # Keep "no" during setup/engine creation so a power brownout can never trigger a boot loop.
+    # Switch to "unless-stopped" only after .engine files are built and power is verified stable.
+    restart: "no"
     depends_on:
       - mosquitto
     runtime: nvidia

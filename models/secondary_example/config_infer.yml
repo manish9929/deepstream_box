@@ -8,6 +8,7 @@ property:
   model-engine-file: ./secondary_example.onnx_b16_gpu0_fp16.engine
   labelfile-path: ./labels.txt
   batch-size: 16
+  workspace-size: 512
   network-mode: 2
   process-mode: 2
   network-type: 1

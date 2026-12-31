@@ -45,9 +45,10 @@ All runtime configs, models, TensorRT engines, and camera/benchmark files live u
 
 ## Quick Start on Jetson Xavier
 
-1. **Set Xavier power mode & clocks**:
+1. **Set safe Jetson power mode** (use a 19V PSU; avoid `MAXN` during initial `.engine` build to prevent power brownouts):
    ```bash
-   sudo nvpmodel -m 0 && sudo jetson_clocks
+   sudo nvpmodel -q --verbose
+   sudo nvpmodel -m 2   # e.g. 15W/30W mode; run jetson_clocks only after .engine is built
    ```
 
 2. **Bootstrap `/opt/.av/vision/` and pull images**:

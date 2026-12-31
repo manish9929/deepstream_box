@@ -9,6 +9,8 @@ property:
   model-engine-file: ./yolo26m.onnx_b1_gpu0_fp16.engine
   labelfile-path: ./labels.txt
   batch-size: 1
+  # Cap TensorRT workspace (MB) to prevent Xavier memory/power spikes
+  workspace-size: 512
   # network-mode: 0=FP32, 1=INT8, 2=FP16
   network-mode: 2
   num-detected-classes: 80
