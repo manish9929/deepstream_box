@@ -39,9 +39,9 @@ All runtime configs, models, TensorRT engines, and camera/benchmark files live u
 - **SDK**: DeepStream 6.3 (`/opt/nvidia/deepstream/deepstream-6.3`)
 - **Container Tag**: `nvcr.io/nvidia/deepstream-l4t:6.3-samples`
 - **Pipeline Elements**:
-  - `type: uri`: `uridecodebin -> nvvideoconvert -> capsfilter (NVMM NV12) -> nvstreammux -> primary-gie -> [nvtracker] -> [secondary-gie...] -> [nvmultistreamtiler] -> [nvdsosd] -> tee -> (fakesink | leaky queue -> nvmsgconv -> nvmsgbroker)`
+  - `type: uri`: `uridecodebin -> nvvideoconvert -> capsfilter (NVMM NV12) -> nvstreammux -> primary-gie -> [nvtracker] -> [secondary-gie...] -> [nvmultistreamtiler] -> [nvdsosd] -> tee -> (fakesink | leaky queue -> nvmsgconv -> nvmsgbroker | leaky queue -> nvvideoconvert -> nvrtspoutsinkbin)`
   - `type: v4l2`: `v4l2src -> capsfilter -> (jpegparse + nvv4l2decoder mjpeg=true | videoconvert) -> nvvideoconvert -> capsfilter (NVMM NV12) -> ...`
-  - Uses DeepStream 6.3 & GStreamer 1.16 APIs only (`gst_element_get_request_pad`, `nvds_measure_buffer_latency`, and DeepStream 6.3 `.yml` configs).
+  - Uses DeepStream 6.3 & GStreamer 1.16 APIs only (`gst_element_get_request_pad`, `nvds_measure_buffer_latency`, `nvrtspoutsinkbin`, and DeepStream 6.3 `.yml` configs).
 
 ## Quick Start on Jetson Xavier
 
@@ -81,10 +81,11 @@ All runtime configs, models, TensorRT engines, and camera/benchmark files live u
    ```
    The first run builds `/opt/.av/vision/models/<model_name>/<model_name>.onnx_b1_gpu0_fp16.engine` via TensorRT 8.5 and writes FPS/latency metrics to `/opt/.av/vision/camera_files/fps/phase1_benchmark.json`.
 
-5. **Watch live MQTT detections**:
+5. **Watch live MQTT detections & RTSP output**:
    ```bash
    docker exec -it mosquitto mosquitto_sub -h localhost -p 1883 -t "deepstream/#" -v
    ```
+   Open the annotated RTSP stream in VLC / `ffplay` (`rtsp://<JETSON_IP>:8554/ds-test` when `rtsp.enable: true` in `configs/bin_config.yml`; verify listening port inside the container with `docker exec deepstream-box ss -lntp | grep 8554`).
 
 6. **After editing configs in `/opt/.av/vision/configs/` or `/opt/.av/vision/models/`**:
    ```bash

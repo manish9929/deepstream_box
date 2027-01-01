@@ -67,6 +67,17 @@ struct MqttConfig {
   bool sync = false;
 };
 
+struct RtspConfig {
+  bool enable = false;
+  bool with_osd = true;
+  int port = 8554;
+  int bitrate = 4000000;
+  int iframe_interval = 30;
+  int gpu_id = 0;
+  int codec = 1;  // 1 = H264, 2 = H265
+  bool sync = false;
+};
+
 struct ImageSaveConfig {
   bool enable = false;
   int save_fps_n = 1;
@@ -103,6 +114,7 @@ struct PipelineConfig {
   TilerConfig tiler;
   OsdConfig osd;
   MqttConfig mqtt;
+  RtspConfig rtsp;
   ImageSaveConfig image_save;
   std::vector<SecondaryGieConfig> secondary_gies;
 
@@ -190,10 +202,16 @@ class DeepStreamPipeline {
   GstElement* mqtt_queue_ = nullptr;
   GstElement* msgconv_elem_ = nullptr;
   GstElement* msgbroker_elem_ = nullptr;
+  GstElement* rtsp_queue_ = nullptr;
+  GstElement* rtsp_conv_ = nullptr;
+  GstElement* rtsp_caps_ = nullptr;
+  GstElement* rtsp_sink_ = nullptr;
   GstElement* sink_ = nullptr;
   GstPad* mux_sink_pad_ = nullptr;
   GstPad* tee_main_pad_ = nullptr;
   GstPad* tee_mqtt_pad_ = nullptr;
+  GstPad* tee_rtsp_pad_ = nullptr;
+  GstPad* rtsp_sink_req_pad_ = nullptr;
 
   using FnEncCreate = NvDsObjEncCtxHandle (*)(int);
   using FnEncProcess = bool (*)(NvDsObjEncCtxHandle,

@@ -12,6 +12,10 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     libgstreamer-plugins-base1.0-dev \
     libglib2.0-dev \
     libyaml-cpp-dev \
+    libgstrtspserver-1.0-0 \
+    gstreamer1.0-rtsp \
+    iproute2 \
+    v4l-utils \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /workspace

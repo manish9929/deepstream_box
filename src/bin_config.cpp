@@ -201,6 +201,17 @@ void parse_nv_sections(const YAML::Node& node,
     get_int_opt(mqtt, "frame-interval", config.mqtt.frame_interval);
     get_bool_opt(mqtt, "sync", config.mqtt.sync);
   }
+
+  if (const auto rtsp = node["rtsp"]) {
+    get_bool_opt(rtsp, "enable", config.rtsp.enable);
+    get_bool_opt(rtsp, "with-osd", config.rtsp.with_osd);
+    get_int_opt(rtsp, "port", config.rtsp.port);
+    get_int_opt(rtsp, "bitrate", config.rtsp.bitrate);
+    get_int_opt(rtsp, "iframe-interval", config.rtsp.iframe_interval);
+    get_int_opt(rtsp, "gpu-id", config.rtsp.gpu_id);
+    get_int_opt(rtsp, "codec", config.rtsp.codec);
+    get_bool_opt(rtsp, "sync", config.rtsp.sync);
+  }
 }
 
 bool resolve_nvinfer_yaml(const YAML::Node& overrides_node,
