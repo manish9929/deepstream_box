@@ -191,6 +191,9 @@ class DeepStreamPipeline {
                                                 GstPadProbeInfo* info,
                                                 gpointer user_data);
   static gboolean on_loop_seek_idle(gpointer user_data);
+  static GstPadProbeReturn on_osd_sink_probe(GstPad* pad,
+                                             GstPadProbeInfo* info,
+                                             gpointer user_data);
   static gboolean on_duration_timeout(gpointer user_data);
   static gboolean on_stop_idle(gpointer user_data);
   static gboolean on_eos_drain_timeout(gpointer user_data);

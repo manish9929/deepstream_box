@@ -185,6 +185,32 @@ GstPadProbeReturn DeepStreamPipeline::on_source_loop_probe(
   }
 }
 
+// With the tracker on, label each box "<class> #<track id>" so tracking is
+// visible on the OSD/RTSP output.
+GstPadProbeReturn DeepStreamPipeline::on_osd_sink_probe(
+    GstPad* /*pad*/, GstPadProbeInfo* info, gpointer /*user_data*/) {
+  GstBuffer* buf = GST_PAD_PROBE_INFO_BUFFER(info);
+  NvDsBatchMeta* batch_meta = buf ? gst_buffer_get_nvds_batch_meta(buf) : nullptr;
+  if (batch_meta == nullptr) {
+    return GST_PAD_PROBE_OK;
+  }
+  for (NvDsMetaList* lf = batch_meta->frame_meta_list; lf; lf = lf->next) {
+    auto* frame_meta = static_cast<NvDsFrameMeta*>(lf->data);
+    for (NvDsMetaList* lo = frame_meta->obj_meta_list; lo; lo = lo->next) {
+      auto* obj = static_cast<NvDsObjectMeta*>(lo->data);
+      if (obj->object_id == UNTRACKED_OBJECT_ID) {
+        continue;
+      }
+      const gchar* label = obj->obj_label[0] != '\0' ? obj->obj_label : "obj";
+      g_free(obj->text_params.display_text);
+      obj->text_params.display_text = g_strdup_printf(
+          "%s #%" G_GUINT64_FORMAT, label,
+          static_cast<guint64>(obj->object_id));
+    }
+  }
+  return GST_PAD_PROBE_OK;
+}
+
 gboolean DeepStreamPipeline::on_loop_seek_idle(gpointer user_data) {
   auto* self = static_cast<DeepStreamPipeline*>(user_data);
   if (self->stop_requested_.load() || self->nvvidconv_ == nullptr) {
@@ -476,6 +502,15 @@ bool DeepStreamPipeline::init() {
     gst_bin_add_many(GST_BIN(pipeline_), osd_conv_, osd_elem_, nullptr);
     chain.push_back(osd_conv_);
     chain.push_back(osd_elem_);
+
+    if (config_.tracker.enable) {
+      GstPad* osd_sink = gst_element_get_static_pad(osd_elem_, "sink");
+      if (osd_sink) {
+        gst_pad_add_probe(osd_sink, GST_PAD_PROBE_TYPE_BUFFER,
+                          on_osd_sink_probe, nullptr, nullptr);
+        gst_object_unref(osd_sink);
+      }
+    }
   }
 
   auto link_linear = [](const std::vector<GstElement*>& elems) -> bool {

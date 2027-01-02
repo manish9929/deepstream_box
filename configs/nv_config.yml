@@ -12,8 +12,10 @@ streammux:
   live-source: auto
 
 tracker:
-  # Keep enable: false for Phase 1 PGIE-only FPS baseline; set true for multi-frame tracking or SGIEs.
-  enable: false
+  # Assigns a persistent ID to each object across frames (shown as "car #12" on
+  # the OSD/RTSP output and sent as the object id over MQTT). Set false for a
+  # PGIE-only FPS baseline.
+  enable: true
   gpu-id: 0
   tracker-width: 640
   tracker-height: 384
