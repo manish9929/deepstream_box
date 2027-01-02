@@ -3,7 +3,7 @@
 
 application:
   warmup-frames: 30
-  max-frames: 1000
+  max-frames: 0   # 0 = run until stopped; set N (or pass --max-frames N) for a fixed-length benchmark
   duration-sec: 0
   report-interval-sec: 2.0
   loop-eos: true
