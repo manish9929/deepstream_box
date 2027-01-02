@@ -87,7 +87,136 @@ bool DeepStreamPipeline::build_uri_source_branch() {
   g_signal_connect(source_bin_, "pad-added", G_CALLBACK(on_pad_added), this);
 
   gst_bin_add(GST_BIN(pipeline_), source_bin_);
+
+  // Loop only local files; seeking a live (RTSP) source makes no sense.
+  if (config_.loop_eos && g_str_has_prefix(config_.uri.c_str(), "file://")) {
+    GstPad* pad = gst_element_get_static_pad(nvvidconv_, "sink");
+    if (!pad) {
+      std::cerr << "[Pipeline] Failed to get nvvideoconvert sink pad for "
+                   "file looping.\n";
+      return false;
+    }
+    gst_pad_add_probe(
+        pad,
+        static_cast<GstPadProbeType>(GST_PAD_PROBE_TYPE_BUFFER |
+                                     GST_PAD_PROBE_TYPE_EVENT_BOTH |
+                                     GST_PAD_PROBE_TYPE_EVENT_FLUSH),
+        on_source_loop_probe, this, nullptr);
+    gst_object_unref(pad);
+  }
   return true;
+}
+
+GstPadProbeReturn DeepStreamPipeline::on_source_loop_probe(
+    GstPad* /*pad*/, GstPadProbeInfo* info, gpointer user_data) {
+  auto* self = static_cast<DeepStreamPipeline*>(user_data);
+
+  if ((info->type & GST_PAD_PROBE_TYPE_BUFFER) != 0) {
+    GstBuffer* buf = GST_PAD_PROBE_INFO_BUFFER(info);
+    if (self->loop_offset_ > 0) {
+      buf = gst_buffer_make_writable(buf);
+      if (GST_BUFFER_PTS_IS_VALID(buf)) {
+        GST_BUFFER_PTS(buf) += self->loop_offset_;
+      }
+      if (GST_BUFFER_DTS_IS_VALID(buf)) {
+        GST_BUFFER_DTS(buf) += self->loop_offset_;
+      }
+      GST_PAD_PROBE_INFO_DATA(info) = buf;
+    }
+    if (GST_BUFFER_PTS_IS_VALID(buf)) {
+      const GstClockTime dur = GST_BUFFER_DURATION_IS_VALID(buf)
+                                   ? GST_BUFFER_DURATION(buf)
+                                   : GST_MSECOND;
+      const GstClockTime end = GST_BUFFER_PTS(buf) + dur;
+      if (end > self->loop_max_end_) {
+        self->loop_max_end_ = end;
+      }
+    }
+    return GST_PAD_PROBE_OK;
+  }
+
+  GstEvent* event = GST_PAD_PROBE_INFO_EVENT(info);
+  if (event == nullptr) {
+    return GST_PAD_PROBE_OK;
+  }
+
+  switch (GST_EVENT_TYPE(event)) {
+    case GST_EVENT_EOS:
+      if (self->stop_requested_.load()) {
+        return GST_PAD_PROBE_OK;  // Shutdown drain: let EOS through.
+      }
+      if (!self->loop_seek_pending_.exchange(true)) {
+        // Next pass continues right after the last frame of this one.
+        self->loop_offset_ = self->loop_max_end_;
+        g_idle_add(on_loop_seek_idle, self);
+      }
+      return GST_PAD_PROBE_DROP;
+
+    case GST_EVENT_SEGMENT: {
+      if (self->loop_segment_sent_) {
+        return GST_PAD_PROBE_DROP;  // Keep the original open-ended segment.
+      }
+      // Forward the first segment with an open end so offset buffers of
+      // later passes are never clipped.
+      const GstSegment* seg = nullptr;
+      gst_event_parse_segment(event, &seg);
+      GstSegment open_seg;
+      gst_segment_copy_into(seg, &open_seg);
+      open_seg.stop = GST_CLOCK_TIME_NONE;
+      open_seg.duration = GST_CLOCK_TIME_NONE;
+      GstEvent* new_event = gst_event_new_segment(&open_seg);
+      gst_event_set_seqnum(new_event, gst_event_get_seqnum(event));
+      gst_event_unref(event);
+      GST_PAD_PROBE_INFO_DATA(info) = new_event;
+      self->loop_segment_sent_ = true;
+      return GST_PAD_PROBE_OK;
+    }
+
+    // Flushes from our loop seek must not reset nvstreammux and the rest of
+    // the pipeline; QoS from sinks would make the decoder drop frames after
+    // timestamps wrap.
+    case GST_EVENT_FLUSH_START:
+    case GST_EVENT_FLUSH_STOP:
+    case GST_EVENT_QOS:
+      return GST_PAD_PROBE_DROP;
+
+    default:
+      return GST_PAD_PROBE_OK;
+  }
+}
+
+gboolean DeepStreamPipeline::on_loop_seek_idle(gpointer user_data) {
+  auto* self = static_cast<DeepStreamPipeline*>(user_data);
+  if (self->stop_requested_.load() || self->nvvidconv_ == nullptr) {
+    self->loop_seek_pending_.store(false);
+    return G_SOURCE_REMOVE;
+  }
+
+  // Push the seek upstream from nvvideoconvert's sink pad so it reaches only
+  // the file source chain (demuxer/decoder), not the rest of the pipeline.
+  GstPad* pad = gst_element_get_static_pad(self->nvvidconv_, "sink");
+  gboolean ok = FALSE;
+  if (pad != nullptr) {
+    ok = gst_pad_push_event(
+        pad, gst_event_new_seek(1.0, GST_FORMAT_TIME,
+                                static_cast<GstSeekFlags>(
+                                    GST_SEEK_FLAG_FLUSH |
+                                    GST_SEEK_FLAG_KEY_UNIT),
+                                GST_SEEK_TYPE_SET, 0, GST_SEEK_TYPE_NONE,
+                                GST_CLOCK_TIME_NONE));
+    gst_object_unref(pad);
+  }
+  self->loop_seek_pending_.store(false);
+
+  if (ok) {
+    ++self->loop_count_;
+    std::cout << "[Pipeline] End of file; looping (pass "
+              << self->loop_count_ + 1 << ").\n";
+  } else {
+    std::cerr << "[Pipeline] Loop seek failed; stopping.\n";
+    self->request_stop();
+  }
+  return G_SOURCE_REMOVE;
 }
 
 bool DeepStreamPipeline::build_v4l2_source_branch() {
@@ -837,17 +966,8 @@ gboolean DeepStreamPipeline::on_bus_message(GstBus* /*bus*/,
 
   switch (GST_MESSAGE_TYPE(msg)) {
     case GST_MESSAGE_EOS: {
-      if (self->config_.source_type == SourceType::Uri &&
-          self->config_.loop_eos && !self->stop_requested_.load()) {
-        if (gst_element_seek_simple(
-                self->pipeline_, GST_FORMAT_TIME,
-                static_cast<GstSeekFlags>(GST_SEEK_FLAG_FLUSH |
-                                          GST_SEEK_FLAG_KEY_UNIT),
-                0)) {
-          break;
-        }
-        std::cerr << "[Pipeline] EOS loop seek failed; stopping.\n";
-      }
+      // File looping is handled at the source (on_source_loop_probe), so an
+      // EOS here means a real end: shutdown drain, or a non-looping source.
       if (self->eos_timeout_id_ != 0) {
         g_source_remove(self->eos_timeout_id_);
         self->eos_timeout_id_ = 0;

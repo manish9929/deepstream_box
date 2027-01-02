@@ -184,6 +184,13 @@ class DeepStreamPipeline {
   static GstPadProbeReturn on_infer_src_probe(GstPad* pad,
                                               GstPadProbeInfo* info,
                                               gpointer user_data);
+  // File looping (loop-eos): intercepts EOS at the source so it never
+  // reaches nvstreammux, rewinds only the file, and offsets timestamps so
+  // downstream (encoder, RTSP) sees continuous time.
+  static GstPadProbeReturn on_source_loop_probe(GstPad* pad,
+                                                GstPadProbeInfo* info,
+                                                gpointer user_data);
+  static gboolean on_loop_seek_idle(gpointer user_data);
   static gboolean on_duration_timeout(gpointer user_data);
   static gboolean on_stop_idle(gpointer user_data);
   static gboolean on_eos_drain_timeout(gpointer user_data);
@@ -253,6 +260,13 @@ class DeepStreamPipeline {
   guint bus_watch_id_ = 0;
   guint timeout_id_ = 0;
   guint eos_timeout_id_ = 0;
+  // Loop state; offsets and segment flag are touched only by the source
+  // streaming thread.
+  GstClockTime loop_offset_ = 0;
+  GstClockTime loop_max_end_ = 0;
+  bool loop_segment_sent_ = false;
+  std::uint64_t loop_count_ = 0;
+  std::atomic<bool> loop_seek_pending_{false};
   std::atomic<bool> stop_requested_{false};
   std::atomic<bool> had_error_{false};
   std::atomic<std::uint64_t> frames_seen_{0};
