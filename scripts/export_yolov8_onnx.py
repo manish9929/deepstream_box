@@ -57,7 +57,7 @@ def main() -> None:
         from ultralytics import YOLO
     except ImportError as exc:
         raise SystemExit(
-            "ultralytics is required on the export machine: pip install -r requirements-dev.txt"
+            f"Failed to import ultralytics ({exc}). Install dev deps: pip install -r requirements-dev.txt"
         ) from exc
 
     base_name = args.name or Path(args.weights).stem

@@ -18,13 +18,9 @@ namespace dsbox {
 
 namespace {
 
-gboolean quit_loop_idle(gpointer user_data) {
-  auto* loop = static_cast<GMainLoop*>(user_data);
-  if (loop != nullptr && g_main_loop_is_running(loop)) {
-    g_main_loop_quit(loop);
-  }
-  return G_SOURCE_REMOVE;
-}
+// Upper bound for the EOS drain on shutdown; keep well below Docker's
+// stop_grace_period so the summary JSON is always written.
+constexpr guint kEosDrainTimeoutMs = 3000;
 
 std::string to_upper_copy(std::string s) {
   std::transform(s.begin(), s.end(), s.begin(), [](unsigned char c) {
@@ -602,15 +598,60 @@ bool DeepStreamPipeline::run() {
 }
 
 void DeepStreamPipeline::request_stop() {
+  // May be called from GStreamer streaming threads (pad probes); defer the
+  // EOS to the main loop so we never send events from inside a probe.
   if (!stop_requested_.exchange(true) && loop_ != nullptr) {
-    g_idle_add(quit_loop_idle, loop_);
+    g_idle_add(on_stop_idle, this);
   }
+}
+
+void DeepStreamPipeline::force_quit() {
+  stop_requested_.store(true);
+  if (loop_ != nullptr && g_main_loop_is_running(loop_)) {
+    std::cerr << "[Pipeline] Forced stop; skipping EOS drain.\n";
+    g_main_loop_quit(loop_);
+  }
+}
+
+gboolean DeepStreamPipeline::on_stop_idle(gpointer user_data) {
+  auto* self = static_cast<DeepStreamPipeline*>(user_data);
+  if (self->pipeline_ == nullptr || self->loop_ == nullptr ||
+      !g_main_loop_is_running(self->loop_)) {
+    return G_SOURCE_REMOVE;
+  }
+  std::cout << "[Pipeline] Stop requested; sending EOS to drain pipeline...\n";
+  if (!gst_element_send_event(self->pipeline_, gst_event_new_eos())) {
+    std::cerr << "[Pipeline] Failed to send EOS; quitting immediately.\n";
+    g_main_loop_quit(self->loop_);
+    return G_SOURCE_REMOVE;
+  }
+  self->eos_timeout_id_ =
+      g_timeout_add(kEosDrainTimeoutMs, on_eos_drain_timeout, self);
+  return G_SOURCE_REMOVE;
+}
+
+gboolean DeepStreamPipeline::on_eos_drain_timeout(gpointer user_data) {
+  auto* self = static_cast<DeepStreamPipeline*>(user_data);
+  self->eos_timeout_id_ = 0;
+  std::cerr << "[Pipeline] EOS drain timed out after " << kEosDrainTimeoutMs
+            << " ms; quitting.\n";
+  if (self->loop_ != nullptr) {
+    g_main_loop_quit(self->loop_);
+  }
+  return G_SOURCE_REMOVE;
 }
 
 void DeepStreamPipeline::cleanup() {
   if (timeout_id_ != 0) {
     g_source_remove(timeout_id_);
     timeout_id_ = 0;
+  }
+  if (eos_timeout_id_ != 0) {
+    g_source_remove(eos_timeout_id_);
+    eos_timeout_id_ = 0;
+  }
+  // A stop requested right before teardown may leave an idle source pending.
+  while (g_idle_remove_by_data(this)) {
   }
   if (bus_watch_id_ != 0) {
     g_source_remove(bus_watch_id_);
@@ -730,7 +771,13 @@ gboolean DeepStreamPipeline::on_bus_message(GstBus* /*bus*/,
         }
         std::cerr << "[Pipeline] EOS loop seek failed; stopping.\n";
       }
-      std::cout << "[Pipeline] End of stream reached.\n";
+      if (self->eos_timeout_id_ != 0) {
+        g_source_remove(self->eos_timeout_id_);
+        self->eos_timeout_id_ = 0;
+      }
+      std::cout << (self->stop_requested_.load()
+                        ? "[Pipeline] Pipeline drained (EOS).\n"
+                        : "[Pipeline] End of stream reached.\n");
       g_main_loop_quit(self->loop_);
       break;
     }

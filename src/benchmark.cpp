@@ -6,7 +6,6 @@
 #include <fstream>
 #include <iomanip>
 #include <iostream>
-#include <numeric>
 #include <sstream>
 
 namespace dsbox {
@@ -42,6 +41,57 @@ std::string json_escape(const std::string& input) {
 
 }  // namespace
 
+LatencyStats::LatencyStats(std::size_t capacity)
+    : capacity_(capacity > 0 ? capacity : 1) {
+  reservoir_.reserve(std::min<std::size_t>(capacity_, 4096));
+}
+
+void LatencyStats::add(double value_ms) {
+  if (count_ == 0) {
+    min_ = value_ms;
+    max_ = value_ms;
+  } else {
+    min_ = std::min(min_, value_ms);
+    max_ = std::max(max_, value_ms);
+  }
+  ++count_;
+  sum_ += value_ms;
+
+  if (reservoir_.size() < capacity_) {
+    reservoir_.push_back(value_ms);
+    return;
+  }
+  std::uniform_int_distribution<std::uint64_t> dist(0, count_ - 1);
+  const std::uint64_t slot = dist(rng_);
+  if (slot < capacity_) {
+    reservoir_[static_cast<std::size_t>(slot)] = value_ms;
+  }
+}
+
+void LatencyStats::clear() {
+  count_ = 0;
+  sum_ = 0.0;
+  min_ = 0.0;
+  max_ = 0.0;
+  reservoir_.clear();
+}
+
+double LatencyStats::percentile(double pct) const {
+  if (reservoir_.empty()) {
+    return 0.0;
+  }
+  std::vector<double> values = reservoir_;
+  std::sort(values.begin(), values.end());
+  const double rank = (pct / 100.0) * static_cast<double>(values.size() - 1);
+  const auto low = static_cast<std::size_t>(std::floor(rank));
+  const auto high = static_cast<std::size_t>(std::ceil(rank));
+  if (low == high) {
+    return values[low];
+  }
+  const double frac = rank - static_cast<double>(low);
+  return values[low] + frac * (values[high] - values[low]);
+}
+
 BenchmarkTracker::BenchmarkTracker(BenchmarkConfig config)
     : config_(std::move(config)) {}
 
@@ -75,7 +125,8 @@ void BenchmarkTracker::record_frame(std::uint64_t detections_count,
       window_start_time_ = now;
       window_frames_ = 0;
       window_detections_ = 0;
-      window_stage_latencies_ms_.clear();
+      window_stage_latency_sum_ms_ = 0.0;
+      window_stage_latency_count_ = 0;
       std::cout << "[Benchmark] Warmup complete (" << config_.warmup_frames
                 << " frames). Starting steady-state measurement.\n";
     }
@@ -87,11 +138,12 @@ void BenchmarkTracker::record_frame(std::uint64_t detections_count,
   window_detections_ += detections_count;
 
   if (stage_latency_ms >= 0.0) {
-    stage_latencies_ms_.push_back(stage_latency_ms);
-    window_stage_latencies_ms_.push_back(stage_latency_ms);
+    stage_latencies_ms_.add(stage_latency_ms);
+    window_stage_latency_sum_ms_ += stage_latency_ms;
+    ++window_stage_latency_count_;
   }
   if (ds_latency_ms >= 0.0) {
-    ds_latencies_ms_.push_back(ds_latency_ms);
+    ds_latencies_ms_.add(ds_latency_ms);
   }
 
   maybe_log_window_locked(now);
@@ -112,10 +164,9 @@ void BenchmarkTracker::maybe_log_window_locked(
   const double avg_det =
       static_cast<double>(window_detections_) / static_cast<double>(window_frames_);
   double avg_lat = 0.0;
-  if (!window_stage_latencies_ms_.empty()) {
-    avg_lat = std::accumulate(window_stage_latencies_ms_.begin(),
-                              window_stage_latencies_ms_.end(), 0.0) /
-              static_cast<double>(window_stage_latencies_ms_.size());
+  if (window_stage_latency_count_ > 0) {
+    avg_lat = window_stage_latency_sum_ms_ /
+              static_cast<double>(window_stage_latency_count_);
   }
 
   std::cout << std::fixed << std::setprecision(2)
@@ -128,22 +179,8 @@ void BenchmarkTracker::maybe_log_window_locked(
   window_start_time_ = now;
   window_frames_ = 0;
   window_detections_ = 0;
-  window_stage_latencies_ms_.clear();
-}
-
-double BenchmarkTracker::percentile(std::vector<double> values, double pct) {
-  if (values.empty()) {
-    return 0.0;
-  }
-  std::sort(values.begin(), values.end());
-  const double rank = (pct / 100.0) * static_cast<double>(values.size() - 1);
-  const auto low = static_cast<std::size_t>(std::floor(rank));
-  const auto high = static_cast<std::size_t>(std::ceil(rank));
-  if (low == high) {
-    return values[low];
-  }
-  const double frac = rank - static_cast<double>(low);
-  return values[low] + frac * (values[high] - values[low]);
+  window_stage_latency_sum_ms_ = 0.0;
+  window_stage_latency_count_ = 0;
 }
 
 BenchmarkSummary BenchmarkTracker::finalize() const {
@@ -167,24 +204,18 @@ BenchmarkSummary BenchmarkTracker::finalize() const {
   }
 
   if (!stage_latencies_ms_.empty()) {
-    const auto [min_it, max_it] = std::minmax_element(
-        stage_latencies_ms_.begin(), stage_latencies_ms_.end());
-    summary.infer_lat_min_ms = *min_it;
-    summary.infer_lat_max_ms = *max_it;
-    summary.infer_lat_avg_ms =
-        std::accumulate(stage_latencies_ms_.begin(), stage_latencies_ms_.end(), 0.0) /
-        static_cast<double>(stage_latencies_ms_.size());
-    summary.infer_lat_p50_ms = percentile(stage_latencies_ms_, 50.0);
-    summary.infer_lat_p95_ms = percentile(stage_latencies_ms_, 95.0);
+    summary.infer_lat_min_ms = stage_latencies_ms_.min();
+    summary.infer_lat_max_ms = stage_latencies_ms_.max();
+    summary.infer_lat_avg_ms = stage_latencies_ms_.avg();
+    summary.infer_lat_p50_ms = stage_latencies_ms_.percentile(50.0);
+    summary.infer_lat_p95_ms = stage_latencies_ms_.percentile(95.0);
   }
 
   if (!ds_latencies_ms_.empty()) {
-    summary.ds_latency_samples = ds_latencies_ms_.size();
-    summary.ds_lat_max_ms = *std::max_element(ds_latencies_ms_.begin(), ds_latencies_ms_.end());
-    summary.ds_lat_avg_ms =
-        std::accumulate(ds_latencies_ms_.begin(), ds_latencies_ms_.end(), 0.0) /
-        static_cast<double>(ds_latencies_ms_.size());
-    summary.ds_lat_p95_ms = percentile(ds_latencies_ms_, 95.0);
+    summary.ds_latency_samples = ds_latencies_ms_.count();
+    summary.ds_lat_max_ms = ds_latencies_ms_.max();
+    summary.ds_lat_avg_ms = ds_latencies_ms_.avg();
+    summary.ds_lat_p95_ms = ds_latencies_ms_.percentile(95.0);
   }
 
   return summary;

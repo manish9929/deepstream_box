@@ -3,6 +3,7 @@
 #include <chrono>
 #include <cstdint>
 #include <mutex>
+#include <random>
 #include <string>
 #include <vector>
 
@@ -36,6 +37,35 @@ struct BenchmarkSummary {
   double ds_lat_max_ms = 0.0;
 };
 
+// Constant-memory latency statistics for long-running (24/7) pipelines.
+// min/max/avg are exact over all samples; percentiles come from a fixed-size
+// uniform reservoir (Algorithm R), which is exact until `capacity` samples.
+class LatencyStats {
+ public:
+  explicit LatencyStats(std::size_t capacity = 100000);
+
+  void add(double value_ms);
+  void clear();
+
+  std::uint64_t count() const { return count_; }
+  bool empty() const { return count_ == 0; }
+  double min() const { return count_ ? min_ : 0.0; }
+  double max() const { return count_ ? max_ : 0.0; }
+  double avg() const {
+    return count_ ? sum_ / static_cast<double>(count_) : 0.0;
+  }
+  double percentile(double pct) const;
+
+ private:
+  std::size_t capacity_;
+  std::uint64_t count_ = 0;
+  double sum_ = 0.0;
+  double min_ = 0.0;
+  double max_ = 0.0;
+  std::vector<double> reservoir_;
+  std::mt19937_64 rng_{0x5eed5eedULL};
+};
+
 class BenchmarkTracker {
  public:
   explicit BenchmarkTracker(BenchmarkConfig config);
@@ -52,7 +82,6 @@ class BenchmarkTracker {
                   const std::string& gie_config) const;
 
  private:
-  static double percentile(std::vector<double> values, double pct);
   void maybe_log_window_locked(std::chrono::steady_clock::time_point now);
 
   BenchmarkConfig config_;
@@ -69,9 +98,11 @@ class BenchmarkTracker {
   std::uint64_t total_detections_ = 0;
   std::uint64_t window_detections_ = 0;
 
-  std::vector<double> stage_latencies_ms_;
-  std::vector<double> window_stage_latencies_ms_;
-  std::vector<double> ds_latencies_ms_;
+  LatencyStats stage_latencies_ms_;
+  LatencyStats ds_latencies_ms_;
+  // Only the window average is reported, so a running sum is enough.
+  double window_stage_latency_sum_ms_ = 0.0;
+  std::uint64_t window_stage_latency_count_ = 0;
 };
 
 }  // namespace dsbox

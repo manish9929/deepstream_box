@@ -171,10 +171,39 @@ fi
 
 echo "[Phase 1] Running deepstream_box with args: ${ARGS[*]}"
 if [[ "${STAY_ALIVE}" == "1" ]]; then
+  # Run the app as a child so the container can stay alive afterwards, but
+  # forward SIGTERM/SIGINT to it: bash defers traps while a *foreground* child
+  # runs, so the app is backgrounded and we wait on it explicitly. Without this,
+  # `docker stop` never reaches the app and it is SIGKILLed after the grace period.
+  APP_PID=""
+  STOP_SIGNALLED=0
+  forward_signal() {
+    STOP_SIGNALLED=1
+    if [[ -n "${APP_PID}" ]]; then
+      kill -s "$1" "${APP_PID}" 2>/dev/null || true
+    fi
+  }
+  trap 'forward_signal TERM' TERM
+  trap 'forward_signal INT' INT
+
   set +e
-  "${APP_ROOT}/build/deepstream_box" "${ARGS[@]}"
+  "${APP_ROOT}/build/deepstream_box" "${ARGS[@]}" &
+  APP_PID=$!
+  wait "${APP_PID}"
   rc=$?
+  # `wait` returns early (rc > 128) when a trapped signal arrives; keep waiting
+  # until the app has actually exited so we report its real exit code.
+  while kill -0 "${APP_PID}" 2>/dev/null; do
+    wait "${APP_PID}"
+    rc=$?
+  done
   set -e
+  trap - TERM INT
+
+  if [[ "${STOP_SIGNALLED}" == "1" ]]; then
+    echo "[deepstream-box] Stopped by signal (app exit code ${rc})."
+    exit "${rc}"
+  fi
   hold_alive_if_enabled "${rc}"
 else
   exec "${APP_ROOT}/build/deepstream_box" "${ARGS[@]}"

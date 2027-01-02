@@ -146,7 +146,13 @@ class DeepStreamPipeline {
 
   bool init();
   bool run();
+  // Thread-safe (not async-signal-safe). Drains the pipeline with EOS so
+  // encoders and nvmsgbroker flush, then quits; falls back to a hard quit
+  // after kEosDrainTimeoutMs.
   void request_stop();
+  // Quits the main loop immediately without draining. Main-loop context only.
+  void force_quit();
+  bool stop_requested() const { return stop_requested_.load(); }
 
   const BenchmarkTracker& tracker() const { return tracker_; }
 
@@ -173,6 +179,8 @@ class DeepStreamPipeline {
                                               GstPadProbeInfo* info,
                                               gpointer user_data);
   static gboolean on_duration_timeout(gpointer user_data);
+  static gboolean on_stop_idle(gpointer user_data);
+  static gboolean on_eos_drain_timeout(gpointer user_data);
 
   static std::uint64_t make_frame_key(std::uint32_t source_id,
                                       std::uint32_t frame_num);
@@ -234,6 +242,7 @@ class DeepStreamPipeline {
 
   guint bus_watch_id_ = 0;
   guint timeout_id_ = 0;
+  guint eos_timeout_id_ = 0;
   std::atomic<bool> stop_requested_{false};
   std::atomic<bool> had_error_{false};
   std::atomic<std::uint64_t> frames_seen_{0};

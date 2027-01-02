@@ -18,6 +18,10 @@ services:
     # Keep "no" during setup/engine creation so a power brownout can never trigger a boot loop.
     # Switch to "unless-stopped" only after .engine files are built and power is verified stable.
     restart: "no"
+    # tini as PID 1: forwards SIGTERM to the entrypoint and reaps zombies.
+    init: true
+    # Room for the EOS drain (3s) + nvinfer teardown + benchmark JSON write.
+    stop_grace_period: 20s
     depends_on:
       - mosquitto
     runtime: nvidia

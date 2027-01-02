@@ -8,16 +8,23 @@
 #include <iostream>
 #include <string>
 
+#include <glib-unix.h>
 #include <gst/gst.h>
 
 namespace {
 
-dsbox::DeepStreamPipeline* g_active_pipeline = nullptr;
-
-void handle_signal(int /*sig*/) {
-  if (g_active_pipeline != nullptr) {
-    g_active_pipeline->request_stop();
+// Dispatched by GLib on the main loop (not inside a POSIX signal handler),
+// so it is safe to call into GLib/GStreamer here. The first SIGINT/SIGTERM
+// drains the pipeline with EOS; a second one forces an immediate quit.
+gboolean on_unix_signal(gpointer user_data) {
+  auto* pipeline = static_cast<dsbox::DeepStreamPipeline*>(user_data);
+  if (pipeline->stop_requested()) {
+    pipeline->force_quit();
+  } else {
+    std::cout << "[Main] Shutdown signal received.\n";
+    pipeline->request_stop();
   }
+  return G_SOURCE_CONTINUE;
 }
 
 void print_usage(const char* prog) {
@@ -202,12 +209,13 @@ int main(int argc, char* argv[]) {
     return 1;
   }
 
-  g_active_pipeline = &pipeline;
-  std::signal(SIGINT, handle_signal);
-  std::signal(SIGTERM, handle_signal);
+  const guint sigint_id = g_unix_signal_add(SIGINT, on_unix_signal, &pipeline);
+  const guint sigterm_id =
+      g_unix_signal_add(SIGTERM, on_unix_signal, &pipeline);
 
   const bool ok = pipeline.run();
-  g_active_pipeline = nullptr;
+  g_source_remove(sigint_id);
+  g_source_remove(sigterm_id);
 
   const auto summary = pipeline.tracker().finalize();
   std::cout << std::fixed << std::setprecision(2)
