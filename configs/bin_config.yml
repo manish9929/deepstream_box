@@ -45,7 +45,8 @@ image-save:
 display:
   enable: 0 # ON => 1 & OFF => 0 (Phase 1 headless benchmark uses fakesink)
 
-# RTSP Output Streaming (nvrtspoutsinkbin -> rtsp://<JETSON_IP>:8554/ds-test)
+# RTSP Output Streaming (nvv4l2 encoder -> RTP -> loopback UDP -> RTSP server)
+# View at rtsp://<JETSON_IP>:<port><mount>, e.g. rtsp://<JETSON_IP>:8554/ds-test
 rtsp:
   enable: true
   with-osd: true # Auto-enables nvdsosd (boxes + labels) before RTSP output
@@ -55,6 +56,8 @@ rtsp:
   gpu-id: 0
   codec: 1 # 1=H264, 2=H265
   sync: false
+  mount: /ds-test
+  udp-port: 5400 # internal encoder -> RTSP server hop, bound to 127.0.0.1 only
 
 # Miscellaneous Configuration
 miscellaneous:

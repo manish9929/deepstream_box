@@ -10,6 +10,7 @@
 
 #include <glib.h>
 #include <gst/gst.h>
+#include <gst/rtsp-server/rtsp-server.h>
 
 #include "benchmark.hpp"
 #include "gstnvdsmeta.h"
@@ -76,6 +77,9 @@ struct RtspConfig {
   int gpu_id = 0;
   int codec = 1;  // 1 = H264, 2 = H265
   bool sync = false;
+  // Internal hop encoder -> RTSP server. Unicast loopback only (no multicast).
+  int udp_port = 5400;
+  std::string mount = "/ds-test";
 };
 
 struct ImageSaveConfig {
@@ -159,6 +163,8 @@ class DeepStreamPipeline {
  private:
   bool build_uri_source_branch();
   bool build_v4l2_source_branch();
+  bool build_rtsp_output_branch();
+  bool start_rtsp_server();
   void maybe_save_frame(GstBuffer* buf,
                         NvDsBatchMeta* batch_meta,
                         std::chrono::steady_clock::time_point now);
@@ -213,13 +219,17 @@ class DeepStreamPipeline {
   GstElement* rtsp_queue_ = nullptr;
   GstElement* rtsp_conv_ = nullptr;
   GstElement* rtsp_caps_ = nullptr;
-  GstElement* rtsp_sink_ = nullptr;
+  GstElement* rtsp_encoder_ = nullptr;
+  GstElement* rtsp_parser_ = nullptr;
+  GstElement* rtsp_payloader_ = nullptr;
+  GstElement* rtsp_udpsink_ = nullptr;
+  GstRTSPServer* rtsp_server_ = nullptr;
+  guint rtsp_server_source_id_ = 0;
   GstElement* sink_ = nullptr;
   GstPad* mux_sink_pad_ = nullptr;
   GstPad* tee_main_pad_ = nullptr;
   GstPad* tee_mqtt_pad_ = nullptr;
   GstPad* tee_rtsp_pad_ = nullptr;
-  GstPad* rtsp_sink_req_pad_ = nullptr;
 
   using FnEncCreate = NvDsObjEncCtxHandle (*)(int);
   using FnEncProcess = bool (*)(NvDsObjEncCtxHandle,

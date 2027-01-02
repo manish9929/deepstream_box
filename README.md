@@ -39,9 +39,9 @@ All runtime configs, models, TensorRT engines, and camera/benchmark files live u
 - **SDK**: DeepStream 6.3 (`/opt/nvidia/deepstream/deepstream-6.3`)
 - **Container Tag**: `nvcr.io/nvidia/deepstream-l4t:6.3-samples`
 - **Pipeline Elements**:
-  - `type: uri`: `uridecodebin -> nvvideoconvert -> capsfilter (NVMM NV12) -> nvstreammux -> primary-gie -> [nvtracker] -> [secondary-gie...] -> [nvmultistreamtiler] -> [nvdsosd] -> tee -> (fakesink | leaky queue -> nvmsgconv -> nvmsgbroker | leaky queue -> nvvideoconvert -> nvrtspoutsinkbin)`
+  - `type: uri`: `uridecodebin -> nvvideoconvert -> capsfilter (NVMM NV12) -> nvstreammux -> primary-gie -> [nvtracker] -> [secondary-gie...] -> [nvmultistreamtiler] -> [nvdsosd] -> tee -> (fakesink | leaky queue -> nvmsgconv -> nvmsgbroker | leaky queue -> nvvideoconvert -> nvv4l2h264enc -> h264parse -> rtph264pay -> udpsink 127.0.0.1:5400 -> GstRTSPServer :8554/ds-test)`
   - `type: v4l2`: `v4l2src -> capsfilter -> (jpegparse + nvv4l2decoder mjpeg=true | videoconvert) -> nvvideoconvert -> capsfilter (NVMM NV12) -> ...`
-  - Uses DeepStream 6.3 & GStreamer 1.16 APIs only (`gst_element_get_request_pad`, `nvds_measure_buffer_latency`, `nvrtspoutsinkbin`, and DeepStream 6.3 `.yml` configs).
+  - Uses DeepStream 6.3 & GStreamer 1.16 APIs only (`gst_element_get_request_pad`, `nvds_measure_buffer_latency`, `gst-rtsp-server`, and DeepStream 6.3 `.yml` configs).
 
 ## Quick Start on Jetson Xavier
 

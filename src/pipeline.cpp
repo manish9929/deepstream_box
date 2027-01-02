@@ -439,68 +439,9 @@ bool DeepStreamPipeline::init() {
     }
 
     if (config_.rtsp.enable) {
-      rtsp_queue_ = gst_element_factory_make("queue", "rtsp-queue");
-      rtsp_conv_ = gst_element_factory_make("nvvideoconvert", "rtsp-conv");
-      rtsp_caps_ = gst_element_factory_make("capsfilter", "rtsp-caps");
-      rtsp_sink_ = gst_element_factory_make("nvrtspoutsinkbin", "rtsp-output");
-      if (!rtsp_queue_ || !rtsp_conv_ || !rtsp_caps_ || !rtsp_sink_) {
-        std::cerr << "[Pipeline] Failed to create RTSP elements "
-                     "(queue / nvvideoconvert / capsfilter / nvrtspoutsinkbin).\n";
-        return false;
-      }
-
-      g_object_set(G_OBJECT(rtsp_queue_),
-                   "leaky", 2,  // downstream leaky so slow RTSP clients never stall FPS
-                   "max-size-buffers", 4,
-                   nullptr);
-
-      GstCaps* rtsp_nvmm_caps =
-          gst_caps_from_string("video/x-raw(memory:NVMM), format=NV12");
-      g_object_set(G_OBJECT(rtsp_caps_), "caps", rtsp_nvmm_caps, nullptr);
-      gst_caps_unref(rtsp_nvmm_caps);
-
-      GObjectClass* rtsp_klass = G_OBJECT_GET_CLASS(rtsp_sink_);
-      auto set_if_prop = [&](const char* prop_name, auto val) {
-        if (g_object_class_find_property(rtsp_klass, prop_name) != nullptr) {
-          g_object_set(G_OBJECT(rtsp_sink_), prop_name, val, nullptr);
-        }
-      };
-      set_if_prop("rtsp-port", config_.rtsp.port);
-      set_if_prop("bitrate", config_.rtsp.bitrate);
-      set_if_prop("iframeinterval", config_.rtsp.iframe_interval);
-      set_if_prop("gpu-id", config_.rtsp.gpu_id);
-      set_if_prop("codec", config_.rtsp.codec);
-      set_if_prop("sync", config_.rtsp.sync ? TRUE : FALSE);
-
-      gst_bin_add_many(GST_BIN(pipeline_), rtsp_queue_, rtsp_conv_, rtsp_caps_,
-                       rtsp_sink_, nullptr);
-      if (!attach_tee_branch(rtsp_queue_, &tee_rtsp_pad_) ||
-          !gst_element_link_many(rtsp_queue_, rtsp_conv_, rtsp_caps_, nullptr)) {
-        std::cerr << "[Pipeline] Failed to link RTSP pre-sink chain.\n";
-        return false;
-      }
-
-      GstPad* caps_src = gst_element_get_static_pad(rtsp_caps_, "src");
-      GstPad* rtsp_pad = gst_element_get_static_pad(rtsp_sink_, "sink");
-      if (!rtsp_pad) {
-        rtsp_sink_req_pad_ = gst_element_get_request_pad(rtsp_sink_, "vsink");
-        rtsp_pad = rtsp_sink_req_pad_;
-      }
-      if (!caps_src || !rtsp_pad) {
-        if (caps_src) gst_object_unref(caps_src);
-        if (rtsp_pad && rtsp_pad != rtsp_sink_req_pad_) {
-          gst_object_unref(rtsp_pad);
-        }
-        std::cerr << "[Pipeline] Failed to acquire nvrtspoutsinkbin sink/vsink pad.\n";
-        return false;
-      }
-      const GstPadLinkReturn rtsp_link = gst_pad_link(caps_src, rtsp_pad);
-      gst_object_unref(caps_src);
-      if (rtsp_pad != rtsp_sink_req_pad_) {
-        gst_object_unref(rtsp_pad);
-      }
-      if (rtsp_link != GST_PAD_LINK_OK) {
-        std::cerr << "[Pipeline] Failed to link rtsp-caps -> nvrtspoutsinkbin.\n";
+      if (!build_rtsp_output_branch() ||
+          !attach_tee_branch(rtsp_queue_, &tee_rtsp_pad_)) {
+        std::cerr << "[Pipeline] Failed to build/link RTSP output branch.\n";
         return false;
       }
     }
@@ -531,6 +472,138 @@ bool DeepStreamPipeline::init() {
   bus_watch_id_ = gst_bus_add_watch(bus, on_bus_message, this);
   gst_object_unref(bus);
 
+  if (config_.rtsp.enable && !start_rtsp_server()) {
+    return false;
+  }
+
+  return true;
+}
+
+// tee -> queue(leaky) -> nvvideoconvert -> NV12 caps -> nvv4l2h26xenc
+//     -> h26xparse -> rtph26xpay -> udpsink(127.0.0.1:udp_port)
+// The RTSP server (start_rtsp_server) re-serves that loopback RTP stream.
+// Replaces nvrtspoutsinkbin, whose internal UDP hop is not configurable and
+// delivered no packets to its own RTSP server on Jetson (DESCRIBE hung).
+bool DeepStreamPipeline::build_rtsp_output_branch() {
+  const bool h265 = (config_.rtsp.codec == 2);
+  rtsp_queue_ = gst_element_factory_make("queue", "rtsp-queue");
+  rtsp_conv_ = gst_element_factory_make("nvvideoconvert", "rtsp-conv");
+  rtsp_caps_ = gst_element_factory_make("capsfilter", "rtsp-caps");
+  rtsp_encoder_ = gst_element_factory_make(
+      h265 ? "nvv4l2h265enc" : "nvv4l2h264enc", "rtsp-encoder");
+  rtsp_parser_ =
+      gst_element_factory_make(h265 ? "h265parse" : "h264parse", "rtsp-parser");
+  rtsp_payloader_ = gst_element_factory_make(
+      h265 ? "rtph265pay" : "rtph264pay", "rtsp-payloader");
+  rtsp_udpsink_ = gst_element_factory_make("udpsink", "rtsp-udpsink");
+  if (!rtsp_queue_ || !rtsp_conv_ || !rtsp_caps_ || !rtsp_encoder_ ||
+      !rtsp_parser_ || !rtsp_payloader_ || !rtsp_udpsink_) {
+    std::cerr << "[Pipeline] Failed to create RTSP elements (queue / "
+                 "nvvideoconvert / capsfilter / nvv4l2 encoder / parser / "
+                 "rtp payloader / udpsink).\n";
+    return false;
+  }
+
+  g_object_set(G_OBJECT(rtsp_queue_),
+               "leaky", 2,  // downstream leaky so slow RTSP never stalls FPS
+               "max-size-buffers", 4,
+               nullptr);
+
+  GstCaps* nvmm_caps =
+      gst_caps_from_string("video/x-raw(memory:NVMM), format=NV12");
+  g_object_set(G_OBJECT(rtsp_caps_), "caps", nvmm_caps, nullptr);
+  gst_caps_unref(nvmm_caps);
+
+  // Encoder property sets differ between Jetson and dGPU builds; only set
+  // what this build exposes.
+  GObjectClass* enc_klass = G_OBJECT_GET_CLASS(rtsp_encoder_);
+  auto enc_has = [&](const char* prop) {
+    return g_object_class_find_property(enc_klass, prop) != nullptr;
+  };
+  if (enc_has("bitrate")) {
+    g_object_set(G_OBJECT(rtsp_encoder_), "bitrate",
+                 static_cast<guint>(config_.rtsp.bitrate), nullptr);
+  }
+  if (enc_has("iframeinterval")) {
+    g_object_set(G_OBJECT(rtsp_encoder_), "iframeinterval",
+                 static_cast<guint>(config_.rtsp.iframe_interval), nullptr);
+  }
+  if (enc_has("idrinterval")) {
+    g_object_set(G_OBJECT(rtsp_encoder_), "idrinterval",
+                 static_cast<guint>(config_.rtsp.iframe_interval), nullptr);
+  }
+  if (enc_has("insert-sps-pps")) {
+    // Lets clients that join mid-stream start decoding at the next IDR.
+    g_object_set(G_OBJECT(rtsp_encoder_), "insert-sps-pps", TRUE, nullptr);
+  }
+  if (enc_has("gpu-id")) {
+    g_object_set(G_OBJECT(rtsp_encoder_), "gpu-id", config_.rtsp.gpu_id,
+                 nullptr);
+  }
+
+  g_object_set(G_OBJECT(rtsp_payloader_),
+               "config-interval", 1,
+               "pt", 96,
+               nullptr);
+
+  g_object_set(G_OBJECT(rtsp_udpsink_),
+               "host", "127.0.0.1",
+               "port", config_.rtsp.udp_port,
+               "async", FALSE,
+               "sync", config_.rtsp.sync ? TRUE : FALSE,
+               nullptr);
+
+  gst_bin_add_many(GST_BIN(pipeline_), rtsp_queue_, rtsp_conv_, rtsp_caps_,
+                   rtsp_encoder_, rtsp_parser_, rtsp_payloader_, rtsp_udpsink_,
+                   nullptr);
+  if (!gst_element_link_many(rtsp_queue_, rtsp_conv_, rtsp_caps_,
+                             rtsp_encoder_, rtsp_parser_, rtsp_payloader_,
+                             rtsp_udpsink_, nullptr)) {
+    std::cerr << "[Pipeline] Failed to link RTSP encode chain.\n";
+    return false;
+  }
+  return true;
+}
+
+bool DeepStreamPipeline::start_rtsp_server() {
+  const bool h265 = (config_.rtsp.codec == 2);
+  rtsp_server_ = gst_rtsp_server_new();
+  if (!rtsp_server_) {
+    std::cerr << "[Pipeline] Failed to create RTSP server.\n";
+    return false;
+  }
+  const std::string service = std::to_string(config_.rtsp.port);
+  g_object_set(G_OBJECT(rtsp_server_), "service", service.c_str(), nullptr);
+
+  // udpsrc binds to loopback only, so the internal RTP port is never exposed
+  // on the LAN (we run with network_mode: host).
+  const std::string launch =
+      "( udpsrc name=pay0 address=127.0.0.1 port=" +
+      std::to_string(config_.rtsp.udp_port) +
+      " buffer-size=524288 caps=\"application/x-rtp, media=video, "
+      "clock-rate=90000, encoding-name=" +
+      std::string(h265 ? "H265" : "H264") + ", payload=96\" )";
+
+  GstRTSPMediaFactory* factory = gst_rtsp_media_factory_new();
+  gst_rtsp_media_factory_set_launch(factory, launch.c_str());
+  // One shared udpsrc for all clients; without this a second viewer would
+  // fail to bind the same UDP port.
+  gst_rtsp_media_factory_set_shared(factory, TRUE);
+
+  GstRTSPMountPoints* mounts = gst_rtsp_server_get_mount_points(rtsp_server_);
+  gst_rtsp_mount_points_add_factory(mounts, config_.rtsp.mount.c_str(),
+                                    factory);  // takes ownership of factory
+  g_object_unref(mounts);
+
+  rtsp_server_source_id_ = gst_rtsp_server_attach(rtsp_server_, nullptr);
+  if (rtsp_server_source_id_ == 0) {
+    std::cerr << "[Pipeline] Failed to start RTSP server on port "
+              << config_.rtsp.port << " (port already in use?).\n";
+    return false;
+  }
+  std::cout << "[Pipeline] RTSP server listening: rtsp://<JETSON_IP>:"
+            << config_.rtsp.port << config_.rtsp.mount << " (internal RTP "
+            << "127.0.0.1:" << config_.rtsp.udp_port << ")\n";
   return true;
 }
 
@@ -572,7 +645,8 @@ bool DeepStreamPipeline::run() {
                     ? ("port=" + std::to_string(config_.rtsp.port) +
                        " codec=" + (config_.rtsp.codec == 2 ? "H265" : "H264") +
                        " (rtsp://<JETSON_IP>:" +
-                       std::to_string(config_.rtsp.port) + "/ds-test)")
+                       std::to_string(config_.rtsp.port) + config_.rtsp.mount +
+                       ")")
                     : "disabled")
             << "\n"
             << "  Mux size:   " << config_.mux_width << "x" << config_.mux_height
@@ -680,10 +754,13 @@ void DeepStreamPipeline::cleanup() {
     gst_object_unref(tee_rtsp_pad_);
     tee_rtsp_pad_ = nullptr;
   }
-  if (rtsp_sink_req_pad_ != nullptr && rtsp_sink_ != nullptr) {
-    gst_element_release_request_pad(rtsp_sink_, rtsp_sink_req_pad_);
-    gst_object_unref(rtsp_sink_req_pad_);
-    rtsp_sink_req_pad_ = nullptr;
+  if (rtsp_server_source_id_ != 0) {
+    g_source_remove(rtsp_server_source_id_);
+    rtsp_server_source_id_ = 0;
+  }
+  if (rtsp_server_ != nullptr) {
+    g_object_unref(rtsp_server_);
+    rtsp_server_ = nullptr;
   }
   if (pipeline_ != nullptr) {
     gst_object_unref(GST_OBJECT(pipeline_));

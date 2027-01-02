@@ -13,6 +13,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     libglib2.0-dev \
     libyaml-cpp-dev \
     libgstrtspserver-1.0-0 \
+    libgstrtspserver-1.0-dev \
     gstreamer1.0-rtsp \
     iproute2 \
     v4l-utils \

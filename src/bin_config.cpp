@@ -211,6 +211,11 @@ void parse_nv_sections(const YAML::Node& node,
     get_int_opt(rtsp, "gpu-id", config.rtsp.gpu_id);
     get_int_opt(rtsp, "codec", config.rtsp.codec);
     get_bool_opt(rtsp, "sync", config.rtsp.sync);
+    get_int_opt(rtsp, "udp-port", config.rtsp.udp_port);
+    if (get_string_opt(rtsp, "mount", config.rtsp.mount) &&
+        config.rtsp.mount.front() != '/') {
+      config.rtsp.mount.insert(0, "/");
+    }
   }
 }
 
